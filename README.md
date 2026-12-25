@@ -1,256 +1,85 @@
 <a id="english"></a>
 
-# FigNest
+# FigNest · 图匣
 
-<img src="docs/brand/fignest-icon.png" width="112" alt="FigNest — a home for figures and their context">
+[English](#english) · [简体中文](#中文) · [User guide](docs/USER_GUIDE.md) · [4.5 changes](docs/releases/v4.5.0.md) · [Downloads](https://github.com/QiushanHuang/FigNest/releases)
 
-[![English](https://img.shields.io/badge/Language-English-24292f)](#english)
-[![简体中文](https://img.shields.io/badge/语言-简体中文-356592)](#中文)
+<img src="docs/brand/fignest-icon.png" width="88" alt="FigNest">
 
-[![Release](https://img.shields.io/github/v/release/QiushanHuang/FigNest)](https://github.com/QiushanHuang/FigNest/releases)
+**Compare figures across projects, mark the differences, and share a review in one HTML file.**
+
+Keep a plot in both a paper folder and a presentation shortlist without moving its source file. Add a note explaining why you chose it. When a new result arrives, put the two versions side by side and zoom in together.
+
 [![CI](https://github.com/QiushanHuang/FigNest/actions/workflows/ci.yml/badge.svg)](https://github.com/QiushanHuang/FigNest/actions/workflows/ci.yml)
-[![macOS](https://img.shields.io/badge/macOS-27%2B%20%C2%B7%20Apple%20Silicon-555)](https://github.com/QiushanHuang/FigNest/releases)
-[![Local first](https://img.shields.io/badge/Data-Local%20first-356592)](#your-files-and-your-library)
+[![Latest release](https://img.shields.io/github/v/release/QiushanHuang/FigNest)](https://github.com/QiushanHuang/FigNest/releases/latest)
+[![Source runtime](https://img.shields.io/badge/Python-3.10%2B-356592)](CONTRIBUTING.md)
 
-**Organize, inspect, annotate, and share figures—with their context.**
+![Two synthetic plots with linked views, a guide at x = 400 px and a highlighted region](docs/images/comparison-4.5.png)
 
-A folder can tell you where a picture lives. It rarely tells you why you saved it,
-which version matters, or what you wanted to compare it with.
-FigNest turns those scattered images into a working library: collect them,
-keep notes beside them, compare across projects, and take a self-contained HTML
-gallery into your next meeting.
+*The interface is in Simplified Chinese. The screenshots use synthetic figures from the included demo.*
 
-## Why choose FigNest?
+## Choose a starting point
 
-**For people who use images to think, compare, and explain—not just to store them.**
-Its focus is the whole path from a directory of figures to a curated, annotated
-comparison you can reopen or share.
-
-| Friction in a familiar workflow | What FigNest changes | What you gain |
-| --- | --- | --- |
-| One figure belongs in several experiments, reports, or reference sets. Copying it into each folder creates more files to maintain. | Put one library item in multiple virtual folders; keep the source where it is. | Different ways to organize the same material, without rearranging project directories. |
-| Comparing versions means switching windows and trying to remember which image was which. | Select across libraries and compare 2–4 images side by side. Keep notes and metadata alongside them. | Less window switching, more attention on the differences. |
-| Useful selections disappear into filenames, screenshots, or browser bookmarks. | Save favorites, tags, notes, attachments, and rule-based smart folders in a local database. | A collection that keeps its context when you come back. |
-| Sharing a folder leaves someone else to install a viewer and reconstruct the intended grouping. | Export a self-contained HTML gallery with embedded images and saved annotations. | A portable view they can open offline in a browser. |
-| New results arrive repeatedly, and sorting/exporting starts from scratch each time. | Reuse import rules, directory hierarchy, tags, and optional automatic HTML export. | A repeatable workflow that retains your previous curation. |
-
-### Useful in the moments that matter
-
-- **Research and engineering reviews:** compare result plots across models or runs, keep parameter labels visible, and collect the figures for a presentation without moving raw project files.
-- **Design iterations:** review alternatives, keep reference files and feedback together, and maintain a shortlist across separate projects.
-- **Teaching and technical documentation:** organize illustrations by topic, attach source notes, and prepare an offline gallery for a lesson or meeting.
-
-### A quick tour
-
-| Need to… | Start with… |
+| You want to… | Start here |
 | --- | --- |
-| Collect a directory of figures | **Import** → choose files or a folder; enable **Keep folder hierarchy** if useful |
-| Build a presentation shortlist | Select items → **Folder** or **Favorite** |
-| Keep a view up to date | Create a smart folder using keywords, tags, type, or metadata |
-| Compare across projects | Select 2–4 images, then right-click → **并排比较 / Compare**, or use the persistent selection bar |
-| Inspect or annotate details | Open a preview → box zoom, pixel ruler, reference lines and annotation tools |
-| Preview or return to the source | Click the title to preview; use **More / right-click → Show in Finder** to locate the source or retained copy |
-| Share a prepared collection | **Export** → select a library/folder → generate a new HTML snapshot |
-| Set up your workspace | **Settings** in the toolbar, or **⌘,** in the Mac app |
+| Install the published Mac app | [Download 4.4.0](https://github.com/QiushanHuang/FigNest/releases/tag/v4.4.0) for Apple Silicon and macOS 27+. The DMG and ZIP include the runtime. The app is ad-hoc signed and has no Apple notarization. |
+| Try the 4.5.0 source preview | Run the demo below on macOS or Linux with Python 3.10+ and a current browser. The browser edition uses the Python standard library. |
+| Build a separate Mac preview | Follow the [preview build instructions](CONTRIBUTING.md). The preview app uses its own library by default. |
+| Read a shared gallery | Open the exported HTML directly in a browser. It works offline without FigNest or Python. |
 
-![FigNest browsing a synthetic figure library](docs/images/workspace.jpg)
+**Updating an existing library?** Save edits, finish transfers, close live viewers and [stop the old service and back up the full library](docs/USER_GUIDE.md#backup-en) before switching versions.
 
-*Screenshots use synthetic demonstration figures. The current interface uses Chinese labels; this guide covers the workflow in English and Chinese.*
+## Try a comparison with 12 sample figures
 
-## New in 4.4: a clearer workspace
-
-The library and import screens put the next action first. In a wide window the enabled detail panel opens
-when an item is selected; in a narrow window, use **详情 / Details** to open it.
-On narrow windows, expand the navigation to reach libraries and nested folders.
-Offline snapshots omit filters with only one possible value and comparison controls
-when there is only one item.
-
-Saving a filter as a smart folder is available in All assets, a library and
-Favorites. Folder membership, Unfiled, Duplicates and Hidden cannot currently be
-expressed by a smart-folder rule, so those views no longer offer a misleading save.
-
-## New in 4.3: fewer steps from finding to inspecting
-
-Search shows its current scope and active filters. Remove a filter chip, clear all
-filters, or search all assets with the same keywords when a result is empty.
-Selections stay available in the bottom action bar as you scroll; **View selected**
-shows items from every scope, and returns you to your previous view. The folder
-picker supports search and shows when only some selected items belong to a folder.
-
-Open an image by its title, preview button, double-click, or Enter/Space. In a
-comparison, click the image you want to work on: a blue outline and current-image
-label identify the target. Choose automatic, one-row or two-column layout (two columns for 3–4 images);
-optionally link zoom and pan by relative image position. **View alone** and
-**Return to comparison** preserve the selected group and layout.
-
-![Four-image comparison with a shared observation toolbar and pixel rulers](docs/images/comparison-4.3.png)
-
-### Inspect first, annotate when needed
-
-Pan, box zoom, pixel distance, fit, 100%, rulers and annotation visibility remain
-available when the annotation panel is collapsed. Open **标注工具 / Annotation tools**
-for text, arrows, lines, rectangles, ellipses, freehand strokes, and horizontal or
-vertical reference lines. Drawing shortcuts expand the panel automatically.
-Choose whether it opens by default in the panel or **Settings → Display**.
-
-**Clear annotations** removes all marks on the current image in one action and
-can be undone. Save explicitly with **Save annotations / ⌘S** (Ctrl+S in the
-browser); comparison also offers **Save all**. The save state stays visible while
-you move or zoom. Unsaved edits are guarded on closing, navigation and native
-quit/reload. Save conflicts retain your edits and show an error.
-
-Export the marked image as PNG or its editable annotation data as JSON. New
-offline HTML snapshots include saved marks for viewing. Measurements use the
-decoded image's original pixel coordinates; they do not calibrate physical units.
-Annotations are stored separately and do not rewrite source images.
-
-## Install
-
-Download **FigNest v4.4.0 for macOS Apple Silicon** from
-[Releases](https://github.com/QiushanHuang/FigNest/releases/latest).
-
-1. On macOS 27+ with Apple Silicon, open the DMG and drag **图匣.app** into Applications. A ZIP is also available.
-2. Open FigNest and import your first library. The packaged app includes its runtime; no Python installation is needed.
-3. Use **FigNest → Settings…** or **⌘,** to set the appearance, layout, import rules, and export behavior.
-
-The package is locally ad-hoc signed and **not Apple-notarized**. If macOS asks
-for approval on first launch, verify that you downloaded it from this repository,
-then follow Apple's [opening an app from an unidentified developer](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac) instructions.
-
-To update, save image annotations, finish imports/exports and close the live viewers, then stop this
-library's background service before replacing the app:
+Run these commands from the repository root. The demo creates a fresh directory for the sample images, library and offline export.
 
 ```sh
-"/Applications/图匣.app/Contents/Resources/backend/library-backend" stop
+demo_dir="$(mktemp -d)"
+python3 examples/create_demo.py --output "$demo_dir/figures" --data "$demo_dir/library"
+python3 scripts/library.py --data "$demo_dir/library" launch
 ```
 
-Adjust the app path if you installed it elsewhere. Your library lives separately
-from the application. Keep the old app until the new version opens successfully.
+1. Open **Materials review**. Check the boxes on **Relaxation profile · 01** and **Response comparison · 01**.
+2. Choose **并排比较** (Compare), then **联动视图** (Link views). Zoom in on either plot.
+3. Choose **单独查看** (View alone), then **返回比较** (Return). The comparison restores the zoom, position and active image.
+4. Open **标注工具** (Annotation tools) to mark a region. Save with **⌘S** or **Ctrl+S**. Choose **导出** (Export) in the main window to create a new read-only snapshot.
 
-### Lightweight browser edition
-
-The live browser interface and Mac app use the same local database. From the
-[source package](https://github.com/QiushanHuang/FigNest/releases/latest), with Python 3.10+:
+After closing the demo, stop its service in the same shell.
 
 ```sh
-python3 scripts/library.py launch
+python3 scripts/library.py --data "$demo_dir/library" stop
 ```
 
-This opens a loopback-only local service. A separately exported HTML is a portable,
-read-only snapshot and opens without Python or the service. Use the live app/browser
-when you want to change library organization.
+## What's new in 4.5
 
-The optional **Skill ZIP** contains the reusable `image-collection-viewer` folder.
-Place it in your assistant's configured skills directory, or give the assistant
-the included `SKILL.md` together with the file locations you want organized.
-It reuses this viewer and its import rules instead of rebuilding a gallery each time.
+![The 4.5 workspace showing a selected figure, its source, notes, tags and folders](docs/images/workspace-4.5.png)
 
-## Make the workflow yours
+- **Find your place again.** Back and Forward restore filters, page and scroll position. Filter by an exact tag or find items missing a metadata field.
+- **Keep a shortlist across libraries.** The bottom bar offers preview for one item, comparison for 2–4 images, and sequential review for larger or mixed selections.
+- **Work on the active image.** A shared toolbar keeps comparison panes aligned. Each image retains its own marks and save state.
+- **Review offline.** New library snapshots support linked two-image comparisons across groups and pages. Earlier exports stay unchanged.
 
-### Folders, tags, and smart folders
+The grid reuses cards during selection, and the editor reuses existing marks when you pan. Large raster images on macOS can take longer to display the first time while FigNest creates smaller previews. See the [measurements and trade-offs](docs/releases/v4.5.0.md#performance).
 
-Use libraries to separate collections, nested folders to curate sets, and tags to
-describe material across folders. Smart folders are saved conditions: newly imported
-matching items appear automatically. Drag items onto a folder to add them; drag a
-folder onto another to change its parent.
+## Use your own files
 
-Select as many items as needed for batch organization. Comparison is a separate
-action for 2–4 images. Grid/list view, thumbnail size, sorting, and the inspector
-let you choose between browsing many figures and inspecting one closely.
+Run `python3 scripts/library.py launch` to open the regular local library. Choose **导入** (Import) to add files or a directory. You can preserve the folder hierarchy, assign tags and save rules for repeat imports. The [CLI and API guide](docs/automation.md) covers refresh and export by library ID.
 
-### Notes, ordinary files, and exports
-
-Keep CSV, PDF, Markdown, archives, or other files in the library alongside images.
-Supported images preview directly; other formats use file cards with the original
-available for download or Finder access. Add any file as an image/group note attachment.
-
-Export a whole library, a folder subtree, or a smart-folder result. Each export is a
-new independent HTML file. It embeds the selected image/general-file bytes and saved
-annotations; note attachments are listed by name and remain accessible from the live library.
-
-### Repeatable import
-
-```sh
-# Create an image library; use --all-files to include ordinary files.
-python3 scripts/library.py import --input /path/to/figures --name "Project A"
-
-# Refresh the same library, retaining favorites, notes and display names.
-python3 scripts/library.py refresh --library-id YOUR_LIBRARY_ID
-
-# Publish another offline snapshot.
-python3 scripts/library.py export --library-id YOUR_LIBRARY_ID
-```
-
-For repeat imports, retain the returned library ID. Configure metadata rules with
-`--config`, or import presets with `--options`. See the [workflow and API guide](docs/automation.md).
-
-## Keyboard and settings
-
-| Action | Shortcut |
+| Task | Shortcut or control |
 | --- | --- |
-| Settings | **⌘,** |
-| Search | ⌘K / ⌘F |
-| Select all filtered items | ⌘A |
-| Select a continuous range | Shift + select |
-| Browse / preview | Arrow keys, Home/End; Enter/Space, title click or double-click |
-| Pan / box zoom / pixel distance | V / Z / R; hold Space to pan temporarily |
-| Save image annotations | ⌘S / Ctrl+S, including while typing annotation text |
-| Undo / redo marks | ⌘Z / ⌘⇧Z (Ctrl equivalents in the browser) |
-| Compare selected images | ⌘Enter |
-| Move selected items to recovery | ⌘Backspace |
-| Close preview / clear selection | Escape |
+| Search in the current scope | ⌘K / ⌘F |
+| Move across results | Arrow keys, Home / End, Page Up / Page Down |
+| Select a range or all filtered items | Shift + select, ⌘A |
+| Open a preview or compare selected images | Space / Enter, ⌘Enter |
+| Pan, box zoom or measure pixels | V / Z / R |
+| Save marks or undo an edit | ⌘S / ⌘Z |
+| Open Mac settings | ⌘, |
 
-![FigNest settings with appearance, import/export, storage and About tabs](docs/images/settings.jpg)
+**Import limits.** A browser import accepts up to 5,000 items and 256 MiB per batch, with a 20 MiB limit per file. Each note attachment can be up to 2 GiB.
 
-Changes to display preferences and import rules are saved to the database. The
-Mac menu's **About FigNest** shows the installed version, build and copyright.
+**Storage and sharing.** The regular library keeps managed copies and a SQLite database under `~/Pictures/ImageCollectionViewer`. Back up the entire folder to include file contents. Virtual folders and annotations leave originals untouched. Exported HTML includes original file bytes, notes and saved marks. Note attachments are listed by name only. Check the export scope before sharing.
 
-## Your files and your library
-
-The default data folder is `~/Pictures/ImageCollectionViewer`. FigNest retains
-managed copies, so a library can still display an item when its source is unavailable.
-Favorites, notes, custom names, folders and preferences are stored in SQLite.
-
-Use **Settings → Storage** to open that folder or back up the database. Copy the
-**whole data folder** for a complete backup including file bytes and exports.
-Moving an item to the recovery area is reversible. Permanent removal clears
-FigNest's records and unused managed copies; original source files and independent
-HTML exports remain in their own locations.
-
-| Current import limits | Size |
-| --- | --- |
-| Main-library browser import | 20 MiB per file; 256 MiB / 5,000 items per batch |
-| CLI directory import | 256 MiB / 5,000 items per batch |
-| Note attachment | 2 GiB per file, chunked transfer |
-
-## Guides and development
-
-[User guide / 使用指南](docs/USER_GUIDE.md) · [Automation](docs/automation.md) ·
-[Release notes](docs/releases/v4.4.0.md) · [Changelog](CHANGELOG.md)
-
-```sh
-python3 -m unittest discover -s tests -p 'test_*.py'
-node tests/test_workspace.js
-node tests/test_image_tools.js
-node tests/test_ux.js
-node tests/test_settings.js
-node tests/test_drop.js
-```
-
-For a Mac build, install Xcode Command Line Tools and a compatible PyInstaller:
-
-```sh
-python3 -m pip install pyinstaller
-python3 native/build_app.py --output dist/图匣.app
-```
-
-The current binary package requires macOS 27+; the source browser edition needs Python 3.10+.
-The native wrapper targets macOS 13+, but a source build also inherits its bundled
-Python and library requirements. The builder records the highest required OS version. See [contributing](CONTRIBUTING.md)
-for the source layout and validation checklist.
-
-Created and maintained by [**Qiushan** · **@QiushanHuang**](https://github.com/QiushanHuang).
-See [contributors](CONTRIBUTORS.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+[User guide](docs/USER_GUIDE.md) · [Import rules](references/configuration.md) · [Automation](docs/automation.md) · [Changelog](CHANGELOG.md) · [Build and test](CONTRIBUTING.md)
 
 ---
 
@@ -258,225 +87,81 @@ See [contributors](CONTRIBUTORS.md) and [third-party notices](THIRD_PARTY_NOTICE
 
 ## 中文
 
-<img src="docs/brand/fignest-icon.png" width="112" alt="FigNest 图匣 — 图片与上下文的工作空间">
+[English](#english) · [简体中文](#中文) · [使用指南](docs/USER_GUIDE.md#中文) · [4.5 更新说明](docs/releases/v4.5.0.md#中文) · [下载](https://github.com/QiushanHuang/FigNest/releases)
 
-[![English](https://img.shields.io/badge/Language-English-24292f)](#english)
-[![简体中文](https://img.shields.io/badge/语言-简体中文-356592)](#中文)
+<img src="docs/brand/fignest-icon.png" width="88" alt="图匣 FigNest">
 
-**整理、细看、标注，带着上下文分享图片。**
+**用图匣跨项目选图、并排对照、标出差异，再把整组图导出为一个离线 HTML 文件。**
 
-文件夹能告诉你图片放在哪里，却很难留下“为什么保存它、哪个版本重要、准备和哪张图比较”。
-FigNest 把分散的图片整理成可以持续使用的图库：收集素材、保留说明、跨项目对照，
-再把挑好的内容导出成一个离线 HTML，带到下一次讨论或汇报中。
+同一张图可以同时放进论文插图和组会汇报两个文件夹，源文件留在原处。用备注记下选图理由。下次有了新结果，把两版图并排放大，就能接着看上次关注的细节。
 
-### 为什么选 FigNest？
+![两张合成曲线图联动查看，参考线位于横向 400 像素处，左图用矩形标出关注区域](docs/images/comparison-4.5.png)
 
-**如果你经常用图片思考、比较和说明问题，而不只是保存照片，FigNest 就是为这类工作准备的。**
-它把“目录里的图 → 有上下文的整理 → 对照查看 → 分享展示”连成一条工作流程。
+*界面使用简体中文。截图中的图表来自仓库自带的合成示例。*
 
-| 常见工作方式的麻烦 | FigNest 的做法 | 直接收益 |
-| --- | --- | --- |
-| 一张图同时属于多个实验、报告和参考集，复制到不同目录后越来越难维护。 | 同一素材可归入多个虚拟文件夹，原始项目目录保持原样。 | 按不同目的整理，不用反复搬图、复制文件。 |
-| 对比版本要切换多个窗口，还得记住各自对应什么。 | 跨图库选择，2–4 张图并排查看，旁边保留参数和备注。 | 少切窗口，把注意力放在差异上。 |
-| 选图理由散落在文件名、截图和浏览器书签里，过几天就忘了。 | 收藏、标签、备注、附件和智能文件夹都存进本机数据库。 | 下次打开时，图片和当时的判断仍在一起。 |
-| 发一个图片文件夹给别人，对方还要安装工具、重新理解分组。 | 导出内嵌图片与备注的独立 HTML。 | 用浏览器离线打开，直接进入准备好的内容。 |
-| 新结果不断产生，每次又从分类、打标签和导出重新开始。 | 复用导入规则，保留目录层级，自动加标签并按需导出。 | 把重复整理变成固定流程，已有备注和收藏继续保留。 |
-
-#### 什么时候特别有用？
-
-- **科研与工程汇报**：比较不同模型、批次和版本的图，查看参数，挑选汇报素材，不改动原始项目目录。
-- **设计迭代与参考收集**：并排看方案，把参考文件和反馈留在一起，跨项目维护重点素材。
-- **教学与技术文档**：按主题整理插图，附上来源说明，为课堂或讨论准备离线图库。
-
-#### 半分钟了解主要操作
+### 选择使用方式
 
 | 你想做什么 | 从这里开始 |
 | --- | --- |
-| 把一个目录收进来 | **导入** → 选择文件或文件夹，可勾选“保留目录层级” |
-| 挑出汇报重点 | 多选 → **文件夹**或**收藏** |
-| 让一组内容自动更新 | 用关键词、标签、类型和参数创建智能文件夹 |
-| 跨项目比较 | 选择 2–4 张图，通过**右键 → 并排比较**或底部常驻选择栏进入 |
-| 细看和标注 | 打开预览，使用框选放大、像素标尺、参考线和标注工具 |
-| 预览或回到原文件 | 点击标题预览；通过**更多 / 右键 → 在 Finder 中显示**定位源文件或图库副本 |
-| 分享整理好的内容 | **导出** → 选择图库或文件夹 → 生成新的 HTML 快照 |
-| 调整常用选项 | 右上角**设置**，或 Mac 应用中的 **⌘,** |
+| 安装已发布的 Mac 应用 | [下载 4.4.0](https://github.com/QiushanHuang/FigNest/releases/tag/v4.4.0)。适用于 Apple Silicon 和 macOS 27+，DMG 与 ZIP 自带运行环境。应用采用本地临时签名，尚未经过 Apple 公证。 |
+| 体验 4.5.0 源码预览版 | 在 macOS 或 Linux 上用 Python 3.10+ 和现代浏览器运行下方示例。网页版只依赖 Python 标准库。 |
+| 单独构建 Mac 预览应用 | 参阅[预览版构建方法](CONTRIBUTING.md)。预览应用默认使用独立图库。 |
+| 打开别人分享的图库 | 直接用浏览器打开导出的 HTML 文件，离线可用，无需安装图匣或 Python。 |
 
-![FigNest 的合成图库浏览界面](docs/images/workspace.jpg)
+**已有图库需要升级？** 先保存编辑、完成文件传输并关闭实时窗口。按[备份与更新说明](docs/USER_GUIDE.md#backup-zh)停止旧服务，完整备份数据目录后再切换版本。
 
-*截图使用独立制作的演示图，不包含真实研究数据。*
+### 用 12 张示例图体验一次比较
 
-### 4.4 更新：更清晰的工作区
-
-图库和导入界面突出下一步操作；宽窗口中选中素材后显示已启用的详情面板，窄窗口可点击**详情**打开。
-窄窗口可展开导航，进入图库和多级文件夹。离线快照会收起只有一个取值的筛选器；
-只有一份素材时不显示无法使用的比较入口。
-
-在全部素材、图库和收藏中可以将筛选保存为智能文件夹。文件夹成员、未分类、
-重复内容和已隐藏范围暂不能由智能规则表达，因此这些视图不再提供会丢失范围的保存操作。
-
-### 4.3 新功能：从找图到细看，减少重复操作
-
-搜索会显示当前范围和已启用的筛选条件。可以移除单个筛选、清除全部条件，
-无结果时保留关键词改为搜索全部素材。底部选择栏在滚动时常驻，**查看已选**
-集中显示不同范围的选择，返回后恢复原来的页面。文件夹选择支持搜索，并显示部分成员状态。
-
-点击标题、预览按钮、双击或 Enter / 空格即可看图。比较时点击要操作的图片，
-蓝色边框与“当前图”明确显示目标。可选自动、一行、两列布局（两列适用于 3–4 张图），按需开启相对缩放和平移联动；
-**单独查看 → 返回比较**保留同一组图片和布局。
-
-![四图比较、共享观察工具和像素标尺](docs/images/comparison-4.3.png)
-
-#### 观察工具常驻，标注按需展开
-
-平移、框选放大、像素测距、适应窗口、100%、像素标尺和显示标注保持常驻。
-展开**标注工具**后，可以添加文字、箭头、直线、矩形、椭圆、画笔和水平/垂直参考线。
-绘制快捷键会自动展开面板；在面板或**设置 → 显示**中可选择是否默认展开。
-
-**清除标注**一键清空当前图片的标记，支持撤销。点击**保存标注**或按 **⌘S**
-（浏览器为 Ctrl+S）明确保存，比较界面也支持**保存全部**。
-移动图片和缩放不会覆盖保存状态；关闭、切换图片、原生退出/重新载入前会保护未保存修改。
-遇到保存冲突时保留编辑内容并显示错误。
-
-可导出带标注的 PNG 或可编辑的标注 JSON，新导出的离线 HTML 会显示已保存的标注。
-测量基于解码图片的原始像素坐标，不做物理单位标定。标注单独保存，不改写原始图片。
-
-### 安装
-
-从 [Releases](https://github.com/QiushanHuang/FigNest/releases/latest) 下载
-**FigNest v4.4.0 · macOS Apple Silicon**。
-
-1. 在 macOS 27+ 的 Apple Silicon Mac 上打开 DMG，将 **图匣.app** 拖入 Applications，也可以下载 ZIP。
-2. 打开 FigNest，导入第一个图库。安装包自带运行环境，无需安装 Python。
-3. 在菜单 **FigNest → 设置…** 或通过 **⌘,** 调整外观、布局、导入规则和导出行为。
-
-安装包采用本地 ad-hoc 签名，**尚未经过 Apple 公证**。首次打开如需系统确认，
-请先核对下载来源，再按 Apple 的[打开来自未识别开发者的 App](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)说明操作。
-
-更新时先保存图片标注、完成导入/导出并关闭实时看图窗口，再停止该图库的后台服务后替换应用：
+在仓库根目录运行以下命令。示例图、图库和离线快照都会写入新建的临时目录。
 
 ```sh
-"/Applications/图匣.app/Contents/Resources/backend/library-backend" stop
+demo_dir="$(mktemp -d)"
+python3 examples/create_demo.py --output "$demo_dir/figures" --data "$demo_dir/library"
+python3 scripts/library.py --data "$demo_dir/library" launch
 ```
 
-如果安装在其他目录，请调整应用路径。图库数据单独保存，不在 App 包内；
-建议确认新版本能打开后再处理旧版应用。
+1. 打开 **Materials review**，勾选 **Relaxation profile · 01** 和 **Response comparison · 01**。
+2. 点击底部的**并排比较**，勾选**联动视图**，放大任意一张图。
+3. 点击**单独查看**，再点**返回比较**。原来的倍率、观察位置和当前操作图都会恢复。
+4. 展开**标注工具**，框出关注区域，用 **⌘S** 或 **Ctrl+S** 保存。在主窗口点**导出**，生成新的只读快照。
 
-#### 轻量网页版
-
-网页版与 Mac App 共用本机数据库。下载[源码包](https://github.com/QiushanHuang/FigNest/releases/latest)，
-使用 Python 3.10 及以上版本运行：
+关闭演示窗口后，在同一个终端里停止示例服务。
 
 ```sh
-python3 scripts/library.py launch
+python3 scripts/library.py --data "$demo_dir/library" stop
 ```
 
-程序会打开只监听本机的服务。单独导出的 HTML 是可离线携带的只读快照，
-打开它无需 Python 或服务；需要修改分类和备注时，使用 App 或实时网页版。
+### 4.5 有哪些变化
 
-可选的 **Skill ZIP** 包含可复用的 `image-collection-viewer` 目录。
-将它放入助手已配置的 skills 目录，或把其中的 `SKILL.md` 和需要归类的文件位置一起交给助手，
-即可复用现成看图器与导入规则，不必每次重新生成一套程序。
+![4.5 工作区显示选中图片的来源、备注、标签和所属文件夹](docs/images/workspace-4.5.png)
 
-### 按自己的方式整理
+- **回到刚才的位置。** 后退、前进会恢复筛选、页码和滚动位置。可以按完整标签筛选，也可以找出缺少某个参数的素材。
+- **跨图库挑图。** 单选时底部栏提供预览，选中 2–4 张图片可以并排比较，更多素材或混合文件则可逐项查看。
+- **看清正在编辑的图。** 多图共用一条标注工具栏，画布保持对齐。每张图独立保存标注和编辑状态。
+- **离线对照。** 新导出的图库快照支持跨组、跨页选择两张图片联动比较。以前导出的文件保持原样。
 
-#### 文件夹、标签和智能文件夹
+点选时复用现有卡片，平移时复用已绘制的标注。在 Mac 上首次浏览大位图时，生成缩略图可能增加等待时间。详见[性能实测与取舍](docs/releases/v4.5.0.md#性能实测)。
 
-用图库分开不同集合，用多级文件夹整理用途，用标签描述跨目录的共同特征。
-智能文件夹保存筛选条件，新导入且符合条件的素材会自动出现。
-把素材拖到文件夹上可加入分类，把文件夹拖到另一个文件夹上可调整层级。
+### 使用自己的文件
 
-批量整理不限两张图片；并排比较单独支持 2–4 张图。
-通过网格/列表、缩略图大小、排序和详情面板，在“浏览更多图”和“细看一张图”之间切换。
-
-#### 备注、普通文件与导出
-
-CSV、PDF、Markdown、压缩包等文件可以和图片放在同一图库。
-支持的图片直接预览，其他格式用文件卡片呈现，可下载原文件或在 Finder 打开。
-图片和图片组的备注也可以附上任意类型的文件。
-
-可导出整个图库、文件夹及其子目录，或智能文件夹的匹配结果。
-每次导出都生成独立 HTML，内嵌所选素材的原始内容和已保存的说明。
-备注附件在离线页中列出名称，附件文件仍可从实时图库访问。
-
-#### 重复导入与自动化
-
-```sh
-# 新建图片库；加 --all-files 可包含普通文件。
-python3 scripts/library.py import --input /path/to/figures --name "项目 A"
-
-# 用同一个 ID 更新，保留收藏、备注与显示名称。
-python3 scripts/library.py refresh --library-id YOUR_LIBRARY_ID
-
-# 导出新的离线版本。
-python3 scripts/library.py export --library-id YOUR_LIBRARY_ID
-```
-
-重复导入时保留返回的 library ID。`--config` 配置元数据规则，
-`--options` 配置导入目标、标签、目录层级与自动导出。
-详见[自动化与接口说明](docs/automation.md)。
-
-### 快捷键与设置
+运行 `python3 scripts/library.py launch` 打开日常图库。点击**导入**添加文件或文件夹，可保留目录层级、添加标签并保存重复导入规则。[自动化指南](docs/automation.md)介绍如何按图库 ID 刷新与导出。
 
 | 操作 | 快捷键 |
 | --- | --- |
-| 设置 | **⌘,** |
-| 搜索 | ⌘K / ⌘F |
-| 选择当前筛选结果 | ⌘A |
-| 连续多选 | Shift + 选择 |
-| 浏览 / 预览 | 方向键、Home/End；Enter / 空格、点击标题或双击 |
-| 平移 / 框选放大 / 像素测距 | V / Z / R；按住空格临时平移 |
-| 保存图片标注 | ⌘S / Ctrl+S，文字输入框内也可用 |
-| 撤销 / 重做标注 | ⌘Z / ⌘⇧Z，浏览器对应 Ctrl |
-| 比较已选图片 | ⌘Enter |
-| 移入回收区 | ⌘Backspace |
-| 关闭预览 / 取消选择 | Escape |
+| 在当前范围搜索 | ⌘K / ⌘F |
+| 在结果中移动 | 方向键、Home / End、Page Up / Page Down |
+| 连续多选或全选筛选结果 | Shift + 选择、⌘A |
+| 预览或比较已选图片 | 空格 / Enter、⌘Enter |
+| 平移、框选放大、像素测距 | V / Z / R |
+| 保存标注、撤销编辑 | ⌘S / ⌘Z |
+| 打开 Mac 设置 | ⌘, |
 
-![FigNest 的显示、导入导出、存储与关于设置](docs/images/settings.jpg)
+**导入上限。** 浏览器每批最多导入 5,000 项、合计 256 MiB，单文件最大 20 MiB。备注附件每个最大 2 GiB。
 
-显示偏好和导入规则会保存到数据库。Mac 左上角菜单中的**关于 FigNest**
-可以查看已安装版本、构建号和版权信息。
+**存储与分享。** 日常图库把托管副本和 SQLite 数据库放在 `~/Pictures/ImageCollectionViewer`。完整备份需要复制整个目录。虚拟文件夹和标注不会改写原文件。离线 HTML 包含原文件内容、备注和已保存的标注，备注附件只列出文件名。分享前请核对导出范围。
 
-### 文件与图库数据
+[使用指南](docs/USER_GUIDE.md#中文) · [导入规则](references/configuration.md) · [自动化](docs/automation.md) · [更新记录](CHANGELOG.md) · [构建与测试](CONTRIBUTING.md)
 
-默认数据目录为 `~/Pictures/ImageCollectionViewer`。
-FigNest 保存托管副本，源文件暂时不可用时仍可查看图库内容。
-收藏、备注、显示名称、分类和设置保存在 SQLite 中。
+---
 
-在**设置 → 存储**中可打开数据目录或备份数据库。
-需要包含原始文件内容与导出页的完整备份时，请复制**整个数据目录**。
-移入回收区后可以恢复；永久删除会移除图匣记录及不再使用的托管副本，
-原始来源文件和单独导出的 HTML 仍留在各自位置。
-
-| 当前导入范围 | 上限 |
-| --- | --- |
-| 网页导入主图库 | 单文件 20 MiB；每批 256 MiB / 5,000 项 |
-| 命令行目录导入 | 每批 256 MiB / 5,000 项 |
-| 备注附件 | 每个 2 GiB，分块传输 |
-
-### 文档与开发
-
-[完整使用指南](docs/USER_GUIDE.md#中文) · [自动化接口](docs/automation.md) ·
-[本版更新](docs/releases/v4.4.0.md#中文) · [更新记录](CHANGELOG.md)
-
-```sh
-python3 -m unittest discover -s tests -p 'test_*.py'
-node tests/test_workspace.js
-node tests/test_image_tools.js
-node tests/test_ux.js
-node tests/test_settings.js
-node tests/test_drop.js
-```
-
-构建 Mac App 需要 Xcode Command Line Tools 和兼容的 PyInstaller：
-
-```sh
-python3 -m pip install pyinstaller
-python3 native/build_app.py --output dist/图匣.app
-```
-
-本次二进制包需要 macOS 27+；源码网页版需要 Python 3.10+。原生窗口面向 macOS 13+，
-自行打包还受所选 Python 和依赖库的系统要求影响，构建器会记录其中最高要求。
-源代码结构和验收项目见[参与开发](CONTRIBUTING.md)。
-
-由 [**Qiushan** · **@QiushanHuang**](https://github.com/QiushanHuang) 创建和维护。
-查看[贡献者](CONTRIBUTORS.md)及[第三方声明](THIRD_PARTY_NOTICES.md)。
+[Qiushan · @QiushanHuang](https://github.com/QiushanHuang) · [Contributors / 贡献者](CONTRIBUTORS.md) · [Third-party notices / 第三方声明](THIRD_PARTY_NOTICES.md)

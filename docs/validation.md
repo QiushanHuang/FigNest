@@ -1,3 +1,31 @@
+<a id="preview-45"></a>
+
+# Source preview checks · 4.5.0 (15)
+
+Tested on Apple Silicon with synthetic data on December 26, 2026. See the [4.5 notes](releases/v4.5.0.md) for the results and [Contributing](../CONTRIBUTING.md) for the commands.
+
+- **Automated checks.** The local run passed 83 Python tests and seven Node suites. Three optional Chrome suites exercised the live workspace, the editor and both offline export paths. CI runs the Python and Node suites and syntax-checks the optional browser scripts.
+- **Interaction checks.** Fifty layout and state checks covered 15 viewport sizes, including 320 × 568, 568 × 320 and 1220 × 800. The browser test verified that an annotation made on the second image after returning from solo view left the first image at revision 0 and advanced the second to revision 1. A stale reference was rejected. An interrupted two-file attachment upload kept the first attachment and the note draft.
+- **Mac preview.** The local preview bundle passed deep, strict ad-hoc signature verification. Fifteen packaged assets matched the source. The bundled backend returned the original test file byte for byte. The native window opened Settings with the search field focused. Two images went from 52% to 65% together and retained 65% after viewing one image alone and returning.
+- **Scope.** All stores were isolated. The checks do not cover migration of a personal library, a full screen-reader audit, notarization, or other Macs. No new binary distribution is implied by the source checks.
+
+## Measurement method
+
+The baseline included asset navigation changes already present in the working copy before the workspace redesign. The sample sizes below describe the workloads, not limits or guaranteed speedups.
+
+| Measurement | Setup |
+| --- | --- |
+| Selection and search | Chrome 158, 1320 × 820, 4,000 synthetic items. Five alternating pairs, 12 clicks and 11 search inputs per run. Selection measures the click handler through return. Search includes a synchronous layout read. |
+| Four linked panes | Chrome 158, 1380 × 850. Each pane had 96 marks. The median of three runs measures cumulative main-thread task time for 32 inputs over eight animation-frame intervals. It does not measure the latency of a single gesture. |
+| Offline search | 5,000 items, 200 groups, four alternating pairs. Each run used 48 inputs with the first 12 excluded from warm timings. The same queries returned the same counts. |
+| Library state | Python 3.12.8 and SQLite 3.45.3. Warm up once and alternate order for seven pairs. The mixed library used 12 libraries, 4,800 items, 204 manual folders and 36 smart folders. Read CPU time excludes JSON encoding. All five state fixtures matched before the build metadata change. |
+| Idle and active service | Sample the macOS per-process counters for two separate standalone services. Observe 30 seconds idle. In seven alternating pairs, each process then served five state requests over a 4,000-item dataset per round. Median attributed energy fell from 0.870 J to 0.638 J. These figures exclude the browser, display and other processes. |
+| Large raster previews | Four interleaved prototype trials with 12 high-texture 2560 × 1600 PNGs. Each cold run started a fresh service. A new browser context reused the warm service cache. Timing includes image decode and two animation frames. Memory figures sum changes in the physical footprints of the service, Chrome renderers and GPU process, including a screenshot. Shared pages and other caching affect the estimate. |
+
+**Trade-offs.** The 12-click workload used 36 layout passes instead of 25, while cumulative main-thread work fell from 1,749 ms to 42 ms. In the PNG trial, initial thumbnail generation took more time and energy than loading the original files. Reusing the cache was faster. Restarting the service or evicting the entry incurs the generation cost again. Browser measurements and process counters cannot predict native frame rate or battery life.
+
+---
+
 # Release acceptance — 4.4.0
 
 Verified on macOS 27.0.1 / Apple Silicon on 2026-10-28.

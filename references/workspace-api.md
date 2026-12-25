@@ -20,7 +20,7 @@ python3 scripts/library.py export --library-id EXACT_ID
 
 Options persist per library; an update uses them unless explicitly replaced. `hierarchy` creates/reuses manual virtual folders for relative parent directories; without a target, a generated root is bound to the library ID, not its name. Same-named libraries get distinct numbered roots; renaming a library retains its root. Retiring a root allows a subsequent import to create a new one. Additional config `rules` assign metadata from explicit globs; filenames aren't scientific proof.
 
-CLI limits: 5,000 assets and 256 MiB total. UI: same totals, 20 MiB per main asset; note attachments have a separate 2 GiB chunked path. No conversion, decompression, execution or OCR is implicit. Unsupported previews appear as file-type cards. CLI `--all-files` refresh remembers its mode; default image-only imports don't suddenly collect unrelated files. Symlinks/hidden files are skipped.
+CLI limits: 5,000 assets and 256 MiB total. UI: same totals, 20 MiB per main asset; note attachments have a separate 2 GiB chunked path. Imports retain original bytes. On macOS the grid may generate small in-memory previews when browsing large raster files. Unsupported previews appear as file-type cards. CLI `--all-files` refresh remembers its mode; default image-only imports don't suddenly collect unrelated files. Symlinks/hidden files are skipped.
 
 An import receipt distinguishes `added`, `changed`, `unchanged`, `missing`, `skipped`, `export` and `export_error`. Identical-byte assets share a blob but retain separate source identities. Changed content creates a version. Repeated source keys retain display rename, user tags, favorites, hide and notes. Failed auto-export does not roll back a successful import.
 
@@ -31,6 +31,8 @@ The loopback server returns `api_version: 1` in state. Exact Host validation app
 | Route | Body / result |
 | --- | --- |
 | GET `/api/state` | libraries, images/assets, folders, imports/exports, preferences, trash. Authenticated. |
+| GET `/api/app` | Authenticated application metadata without enumerating stored files. |
+| GET `/media/<id>?thumb=1` | Optional small raster preview on macOS. May return the original. Omit this flag for download and original-pixel work. |
 | POST `/api/folder` | `name`, optional `id`, `parent_id`, `kind` (`manual`/`smart`), `query`. Returns `id`. Omit parent to keep it on rename; null moves to root. |
 | POST `/api/batch` | `ids` list, `action`: favorite/hidden booleans, add_tags/remove_tags arrays, or folder_id + present. Atomic validation/transaction. |
 | POST `/api/delete/batch` | `targets` list of kind/id. All targets are validated before an atomic recoverable deletion. |

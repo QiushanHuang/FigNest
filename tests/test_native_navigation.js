@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');
+const navigation=require('../assets/native-navigation.js');
+const query='id=asset+a&blob='+'a'.repeat(64)+'&revision=2';
+assert.deepEqual(navigation.parse(query),{id:'asset a',blob:'a'.repeat(64),revision:2});
+assert.throws(()=>navigation.parse(query+'&token=secret'));
+assert.throws(()=>navigation.parse(query+'&id=other'));
+assert.throws(()=>navigation.parse('id=a&blob=x&revision=2'));
+assert.throws(()=>navigation.parse('id=a&blob='+'a'.repeat(64)+'&revision=-1'));
+assert.throws(()=>navigation.verify({id:'a',blob:'a'.repeat(64),revision:2},{blob:'a'.repeat(64),revision:3}));
+assert.equal(navigation.verify({id:'a',blob:'a'.repeat(64),revision:2},{blob:'a'.repeat(64),revision:2}),true);
+console.log('native exact asset navigation tests passed');

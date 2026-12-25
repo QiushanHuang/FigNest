@@ -4,9 +4,12 @@
 [English](#english) · [简体中文](#中文)
 
 The 4.4.0 Mac download requires Apple Silicon and macOS 27+ and includes its runtime.
-The source browser edition needs Python 3.10+.
+The source browser edition needs Python 3.10+. The following guide describes the 4.5.0 preview.
+The isolated Mac preview uses `~/Pictures/FigNest Preview` by default. It opens separately from the regular library.
 
 ## 1. Start a library
+
+The published Mac app comes in a DMG or ZIP. Open the DMG and drag **图匣.app** into Applications, or extract the ZIP and move the app there. The [4.4.0 packages](https://github.com/QiushanHuang/FigNest/releases/tag/v4.4.0) also include source code, an optional `image-collection-viewer` skill and checksums as separate downloads.
 
 Click **＋ 导入 / Import**. Choose individual files or a directory, select an existing library or name a new one, then import. The result reports new, updated and skipped items. Reimport into the same library to retain its curation.
 
@@ -15,17 +18,19 @@ Expand **Import options** and choose **Keep directory hierarchy** to create virt
 ## 2. Organize and find
 
 - Use the sidebar **＋** beside Folders to create a manual or smart folder. Choose a parent to make a subfolder. In a narrow window, expand the navigation control to reach libraries and folders.
-- Click a thumbnail once to select; the enabled detail panel opens in a wide window. In a narrow window, click Details. Double-click/press Space to preview. Clicking the title opens the preview. Use More or the right-click menu for Finder access.
+- Click a thumbnail once to select. In wide windows the optional inspector shows types and tags, then details or the selection order. Open Details in a narrow window. Double-click/press Space to preview. Clicking the title opens the preview. Use More or the right-click menu for Finder access.
 - Check boxes or use ⌘A for the current filtered result. Shift-select covers a continuous range. Selection remains when switching libraries.
 - The bottom selection bar stays available while scrolling. View all selected items, including ones outside the current filters, then return to your original view. Use folders, tags, favorites or More for batch actions. The folder picker supports search and partial-membership feedback.
 - Right-click a card or folder for contextual actions. Compare appears when 2–4 selected items are images. Permanent removal is kept in recovery.
 - Search matches titles, paths, notes, tags and metadata within the displayed scope. Remove filter chips or clear filters; an empty result can search all assets with the same keywords. Use **保存筛选 / Save filters** in All assets, a library or Favorites to create a smart folder. Folder membership, Unfiled, Duplicates and Hidden cannot currently be represented by a saved filter.
-- Arrow keys and Home/End move between visible items; Enter/Space previews the focused item.
+- Back and Forward (⌘[ / ⌘]) restore the previous scope, filters, page and scroll position. Arrow keys, Home/End and Page Up/Down move across results. Enter opens one item. Space on a selected thumbnail browses the selection when several items are selected.
+- A missing metadata field is separate from a field containing the literal text “未标注”. Only the latter can be saved in a smart folder. You can filter by an exact tag.
+- Batch edits and moves to recovery accept up to 5,000 items per operation. Narrow the selection first if you have more.
 - Smart folders match all their selected conditions; manual membership is managed separately. The duplicate-content view indicates identical bytes, not visually similar images.
 
 ## 3. Compare and annotate
 
-Select 2–4 image items, then **right-click → 并排比较 / Compare**, click Compare in the persistent selection bar, or press ⌘Enter. Click a pane to make it the current image; a blue outline identifies it. The shared toolbar controls that image. Choose automatic/one-row/two-column layout (two columns for 3–4 images), optional relative zoom/pan linking, and fill-window view. **View alone → Return to comparison** keeps the same group and layout; previous/next stays within that comparison.
+Select 2–4 image items, then **right-click → 并排比较 / Compare**, click Compare in the persistent selection bar, or press ⌘Enter. Click a pane to make it the current image; a blue outline identifies it. The shared toolbar controls that image. Choose automatic/one-row/two-column layout (two columns for 3–4 images), optional relative zoom/pan linking, and fill-window view. **View alone → Return to comparison** restores the group, layout, active image, relative view positions and link setting. Previous and next stay within that comparison.
 
 Pan (**V**), box zoom (**Z**), pixel distance (**R**), fit, 100%, pixel rulers and annotation visibility remain available with the annotation panel closed. Hold Space for temporary pan. Expand **标注工具 / Annotation tools** for arrows (**A**), lines (**L**), rectangles (**M**), ellipses (**O**), freehand (**B**), text (**T**), horizontal (**H**) and vertical (**G**) reference lines. These keys act on the current image and do not interrupt typing in text fields.
 
@@ -35,7 +40,7 @@ Save explicitly with **保存标注 / Save annotations** or ⌘S / Ctrl+S, inclu
 
 Export a marked PNG or annotation JSON for an independent copy of the marks. Saved annotations use original decoded pixel coordinates and remain separate from source bytes. Pixel distances are not calibrated physical measurements. New offline HTML exports show saved marks read-only; editing or creating marks requires the live library.
 
-Open **Notes and attachments** from the inspector or context menu. Save the note explicitly; dragged note files are saved as attachments. Right-click a source-group button within a library to favorite or annotate the whole group.
+Open **Notes and attachments** from the inspector or context menu. Save the note explicitly. Closing a draft offers Save, Discard or Continue. Uploads persist independently, even if you discard the text or a later upload fails. Right-click a source-group button within a library to favorite or annotate the whole group.
 
 ## 4. Settings
 
@@ -54,7 +59,9 @@ Display preferences and import rules save when changed. The native app menu also
 
 Choose a library, nested folder or smart folder in **Export**. Hidden items are excluded unless enabled. A new export leaves earlier exports intact. Download or locate its HTML file and open it in a browser without starting FigNest.
 
-The HTML contains the chosen image/general-file bytes and saved annotations. Ordinary files are downloadable cards. Note attachments are listed by name; use the live library for those attachment bytes. Offline comparison/filtering does not edit your database.
+The HTML contains the chosen image/general-file bytes and saved annotations. Ordinary files are downloadable cards. Note attachments are listed by name; use the live library for those attachment bytes. New offline exports allow two-image comparison across groups and pages. Library exports support linked pan and zoom. Offline actions leave the live library untouched.
+
+<a id="backup-en"></a>
 
 ## 6. Recovery, backup and update
 
@@ -62,7 +69,15 @@ The HTML contains the chosen image/general-file bytes and saved annotations. Ord
 
 **Permanently remove** and **Empty recovery** show a current item count and require a typed phrase. They remove FigNest records and unreferenced managed data, not the source files or previously exported HTML.
 
-For a complete backup, finish imports/exports, close the live viewers, run `python3 scripts/library.py stop`, and preserve the entire `~/Pictures/ImageCollectionViewer` directory. The Settings database-backup command stores metadata only. Update the app separately from this data directory. `stop` verifies the live store identity, process owner and exact data-directory command before sending a signal; it never deletes library files.
+Save notes and marks, finish transfers and close the live viewers. For the regular Mac app installed in Applications, stop its service with the bundled backend.
+
+```sh
+"/Applications/图匣.app/Contents/Resources/backend/library-backend" stop
+```
+
+For the source edition, run `python3 scripts/library.py stop` from the repository root. Adjust the app path if needed. For a custom library, pass `--data "/path/to/library"` **before** `stop`. The command verifies the service, process owner and library path. If verification fails, resolve the mismatch before replacing the app.
+
+Copy the entire data directory, including the database, managed files and exports. The regular default is `~/Pictures/ImageCollectionViewer`. The isolated Mac preview defaults to `~/Pictures/FigNest Preview`. Settings backs up the database alone. Keep the previous app and full backup until you have reopened your library and checked the files.
 
 ## 7. Command-line automation
 
@@ -75,9 +90,12 @@ Run `python3 scripts/library.py --help`. Use `state` for exact IDs, `import` or 
 [English](#english) · [简体中文](#中文)
 
 4.4.0 Mac 下载包要求 Apple Silicon 与 macOS 27+，自带运行环境。
+下文介绍 4.5.0 预览版。独立 Mac 预览应用默认使用 `~/Pictures/FigNest Preview`，与日常图库分开。
 源码网页版需要 Python 3.10+。
 
 ### 1. 建立图库
+
+正式 Mac 应用可通过 DMG 或 ZIP 安装。打开 DMG，把 **图匣.app** 拖到“应用程序”目录，或先解压 ZIP 再移动应用。[4.4.0 下载页](https://github.com/QiushanHuang/FigNest/releases/tag/v4.4.0)还提供单独的源码包、可选的 `image-collection-viewer` 技能包和校验值。
 
 点击**＋ 导入**，选择文件或目录，指定已有图库或填写新名称。导入结果会显示新增、更新和跳过数量。更新已有集合时请选择同一个图库，以保留之前的整理。
 
@@ -86,17 +104,19 @@ Run `python3 scripts/library.py --help`. Use `state` for exact IDs, `import` or 
 ### 2. 整理和查找
 
 - 点击侧栏文件夹旁的 **＋**，建立手动或智能文件夹；选择上级目录即可创建子文件夹。窄窗口中可展开导航进入图库和文件夹。
-- 单击缩略图选择；宽窗口启用详情时会显示面板，窄窗口可点击“详情”。点击标题、双击或空格预览。通过更多或右键菜单在 Finder 定位原文件或图库副本。
+- 单击缩略图选择。宽窗启用详情时，右侧先显示可筛选的类型和常用标签，选中后显示素材详情或多选顺序。窄窗点“详情”打开侧栏。点击标题、双击或空格预览。通过更多或右键菜单在 Finder 定位原文件或图库副本。
 - 通过复选框或 ⌘A 批量选择；Shift 连续多选。切换图库仍保留选择，方便跨项目比较。
 - 底部选择栏随滚动常驻，可查看筛选范围外的已选项，再返回原页面。支持文件夹、标签、收藏和更多批量操作；文件夹选择支持搜索与部分成员提示。
 - 图片与目录支持右键菜单。选中 2–4 张图片时可直接右键比较；永久删除入口留在回收区。
 - 搜索在所显示的范围内匹配标题、路径、备注、标签和参数。可移除筛选条目或清空条件；无结果时保留关键词搜索全部素材。在全部素材、图库或收藏中可用**保存筛选**建立智能文件夹；文件夹成员、未分类、重复内容和已隐藏范围目前不能保存为筛选条件。
-- 方向键与 Home/End 在可见素材中移动，Enter / 空格预览当前焦点项。
+- 用后退、前进（⌘[ / ⌘]）恢复浏览范围、筛选、页码和滚动位置。方向键、Home / End、Page Up / Down 可以跨页移动。Enter 打开当前项，焦点在多选中的缩略图上时按空格可逐项预览。
+- 支持按完整标签筛选。“缺少此项”匹配字段缺失或空字符串，和实际值“未标注”分开。缺字段条件暂时不能保存为智能文件夹。
+- 批量编辑和移入回收区每次最多 5,000 项。超过时可先缩小选择范围。
 - 智能文件夹要求同时满足选中的条件；手动分类单独管理。“重复内容”表示字节完全相同，不代表视觉相似。
 
 ### 3. 对比、标注和备注
 
-选择 2–4 张图片，通过**右键 → 并排比较**、底部选择栏或 ⌘Enter 进入。点击面板使其成为当前图，蓝色边框明确操作目标，共享工具栏控制该图。支持自动/一行/两列布局（两列适用于 3–4 张图）、相对缩放和平移联动、铺满窗口。**单独查看 → 返回比较**保留图片组与布局，前后切换只在当前比较组内进行。
+选择 2–4 张图片，通过**右键 → 并排比较**、底部选择栏或 ⌘Enter 进入。点击面板使其成为当前图，蓝色边框明确操作目标，共享工具栏控制该图。支持自动/一行/两列布局（两列适用于 3–4 张图）、相对缩放和平移联动、铺满窗口。**单独查看 → 返回比较**恢复图片组、布局、当前图、相对观察位置和联动开关。前后切换只在当前比较组内进行。
 
 平移（**V**）、框选放大（**Z**）、像素测距（**R**）、适应窗口、100%、像素标尺和标注显隐常驻；按住空格可临时平移。展开**标注工具**后，可用箭头（**A**）、直线（**L**）、矩形（**M**）、椭圆（**O**）、画笔（**B**）、文字（**T**）、水平（**H**）和垂直（**G**）参考线。快捷键作用于当前图片，输入文字时不会抢占单键。
 
@@ -106,7 +126,7 @@ Run `python3 scripts/library.py --help`. Use `state` for exact IDs, `import` or 
 
 可导出标注 PNG 或 JSON，独立保留标注数据。标注使用解码图片的原始像素坐标，单独保存，不改写源文件；像素距离不等于标定后的物理尺寸。新导出的离线 HTML 只读显示已保存标注，编辑标注需要实时图库。
 
-在详情或右键菜单里打开**备注与附件**。文字备注需要明确保存，拖入备注区的文件会成为附件。在图库组别按钮上右键，可收藏或备注整个组。
+在详情或右键菜单里打开**备注与附件**。关闭未保存的文字时可选择保存、放弃或继续编辑。附件逐个独立保存，放弃文字或后续文件上传失败时，已上传的附件仍会保留。在图库组别按钮上右键，可收藏或备注整个组。
 
 ### 4. 设置
 
@@ -125,7 +145,9 @@ Run `python3 scripts/library.py --help`. Use `state` for exact IDs, `import` or 
 
 点击**导出**，选择图库、目录及其子目录，或智能目录的结果。默认不包含隐藏项；每次产生一个新快照，之前的版本继续保留。拿到 HTML 后可直接用浏览器离线打开。
 
-HTML 内嵌所选图片、普通文件内容及保存的说明。普通文件以可下载卡片呈现；备注附件只列名称，访问附件文件请回实时图库。离线页的筛选与比较不会修改本机数据库。
+HTML 内嵌所选图片、普通文件内容及保存的说明。普通文件以可下载卡片呈现；备注附件只列名称，访问附件文件请回实时图库。新离线页支持跨组、跨页挑选两张图片比较。图库导出的快照还可以联动缩放和平移。离线操作不会修改本机数据库。
+
+<a id="backup-zh"></a>
 
 ### 6. 回收、备份和更新
 
@@ -133,7 +155,15 @@ HTML 内嵌所选图片、普通文件内容及保存的说明。普通文件以
 
 **永久删除**与**清空回收区**会显示当前数量并要求输入确认词，移除图库记录及不再使用的托管内容；不会删除原始来源文件或已经导出的独立 HTML。
 
-完整备份时，完成导入导出、关闭实时窗口，运行 `python3 scripts/library.py stop`，再复制整个 `~/Pictures/ImageCollectionViewer`。设置中的数据库备份只保存整理记录。`stop` 会核对服务身份、进程所属账号和准确的数据目录后才停止，不删除图库文件。更新应用与图库数据分开进行。
+保存备注和标注，等文件传输结束，再关闭实时窗口。按安装方式停止对应的服务。正式应用装在“应用程序”目录时，用以下命令停止服务。
+
+```sh
+"/Applications/图匣.app/Contents/Resources/backend/library-backend" stop
+```
+
+使用源码版时，在仓库根目录运行 `python3 scripts/library.py stop`。应用装在其他位置时，请调整路径。使用自定义图库时，在 `stop` **前面**加上 `--data "/path/to/library"`。命令会核对服务身份、进程所属账号和图库路径。若核对失败，请先解决不一致再更换应用。
+
+完整备份要复制整个数据目录，包括数据库、托管文件和导出快照。日常图库默认位于 `~/Pictures/ImageCollectionViewer`，独立 Mac 预览应用默认使用 `~/Pictures/FigNest Preview`。设置里的备份功能只复制数据库。在新版成功打开图库并核对文件前，请保留旧应用和完整备份。
 
 ### 7. 命令行自动化
 

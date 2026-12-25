@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 
 const html = fs.readFileSync(path.join(__dirname, '../assets/workspace.js'), 'utf8');
-const code = html.match(/function entryFile[\s\S]*?let dragDepth=0;/)?.[0];
+const code = html.match(/function entryFile[\s\S]*?let dragDepth\s*=\s*0;/)?.[0];
 assert.ok(code, 'actual drop traversal is present');
 const ctx = {};
 vm.createContext(ctx);

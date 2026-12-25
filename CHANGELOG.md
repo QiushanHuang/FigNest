@@ -1,5 +1,23 @@
 # Changelog
 
+## 4.5.0 · Source preview · 2026-12-26
+
+[What changed and how to try it](docs/releases/v4.5.0.md) · [中文更新说明](docs/releases/v4.5.0.md#中文)
+
+- Restore filters, scroll position and page when navigating back and forward. Keep the grid stable on selection and distinguish missing metadata from literal values.
+- Share one editing strip across 2–4 images. Restore linked views after opening a single image and keep new edits pending during saves.
+- Batch small imports, protect note drafts and show partial attachment uploads. New offline library exports support linked two-image comparison.
+- Reuse cards and SVG elements, aggregate nested folder counts in one traversal per item and wait for requests when idle. Large raster thumbnails on Mac trade extra first-view work for lower memory use.
+- Add an isolated Mac preview build. Keep SQLite schema 6 and existing HTML snapshots intact.
+
+### 中文
+
+- 后退和前进恢复筛选、滚动位置和页码。选图时网格保持原位，筛选时区分字段缺失和实际值。
+- 2–4 张图片共用标注工具栏。单图返回后恢复联动视图，保存期间新增的修改仍会标记为待保存。
+- 小文件分批导入，关闭备注时保护草稿，附件上传部分失败时显示已保存数量。新导出的图库快照支持双图联动。
+- 复用素材卡片和标注图形，减少嵌套文件夹的重复计数。后台空闲时等待请求。Mac 大图缩略图会增加首次处理成本，降低浏览时的内存占用。
+- 新增独立 Mac 预览构建方式。数据库结构版本仍为 6，既有 HTML 快照保持不变。
+
 ## 4.4.0 — 2026-10-28
 
 - Simplify the library, browse, import and offline-snapshot layouts; show the enabled inspector after selection in wide windows, and keep import defaults and destructive consequences visible.

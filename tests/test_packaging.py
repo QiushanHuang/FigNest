@@ -12,6 +12,16 @@ packager = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(packager)
 
 class PackagingTests(unittest.TestCase):
+    def test_preview_is_isolated_and_does_not_register_asset_links(self):
+        regular = {'CFBundleIdentifier':'local.joshua.tuxia','CFBundleURLTypes':[{'CFBundleURLSchemes':['fignest']}],
+                   'FigNestExactNavigationVersion':1}
+        preview = packager.preview_info(regular)
+        self.assertTrue(preview['FigNestPreview'])
+        self.assertNotEqual(preview['CFBundleIdentifier'],regular['CFBundleIdentifier'])
+        self.assertNotIn('CFBundleURLTypes',preview)
+        self.assertNotIn('FigNestExactNavigationVersion',preview)
+        self.assertIn('CFBundleURLTypes',regular)
+
     def test_image_download_origin_policy(self):
         import sys
         if sys.platform != 'darwin': self.skipTest('native policy compilation is macOS-only')
@@ -70,6 +80,8 @@ class PackagingTests(unittest.TestCase):
             with patch.object(packager, 'run'):
                 packager.sync_ui(app)
             self.assertEqual((target / 'workspace.js').read_bytes(), (packager.SKILL / 'assets/workspace.js').read_bytes())
+            for name in ('native-navigation.js','workspace-icons.js'):
+                self.assertEqual((target/name).read_bytes(), (packager.SKILL/'assets'/name).read_bytes())
             previous = list((app / 'Contents/Resources/previous-ui').rglob('workspace.js'))
             self.assertEqual(len(previous),1)
             self.assertEqual(previous[0].read_text(),'previous workspace.js')

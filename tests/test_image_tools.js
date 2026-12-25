@@ -72,3 +72,45 @@ assert.equal(history.redo().length,1);
 history.undo();history.push([{type:'text',text:'new'}]);
 assert.equal(history.canRedo,false);
 console.log('image tools: original-pixel coordinates, centered zoom, box fit, rulers, bounded moves and history PASS');
+
+// History stores immutable shape snapshots. The saved document can finish writing
+// after the user has already edited or undone more work.
+const line={id:'a',type:'line',color:'#123456',width:2,points:[{x:2,y:3},{x:5,y:6}]};
+const edits=new core.History([line]);
+assert.equal(edits.dirty,false,'the loaded document is clean');
+assert.notEqual(edits.current[0],line,'external input cannot mutate an undo entry');
+line.points[0].x=999;
+assert.equal(edits.current[0].points[0].x,2);
+assert.ok(Object.isFrozen(edits.current[0].points[0]));
+const stroke=edits.current[0];
+const pendingSave=edits.push([stroke,{...stroke,id:'b'}]);
+assert.equal(pendingSave[0],stroke,'unchanged strokes should share storage');
+assert.equal(edits.dirty,true);
+const next=edits.push([...pendingSave,{...stroke,id:'c'}]);
+edits.markSaved(pendingSave);
+assert.equal(edits.dirty,true,'a late save must not clear edits made during the request');
+assert.equal(edits.undo(),pendingSave);
+assert.equal(edits.dirty,false);
+assert.equal(edits.redo(),next);
+assert.equal(edits.dirty,true);
+edits.push(pendingSave.map(s=>({...s})));
+assert.equal(edits.dirty,false,'recreating the saved contents is clean');
+edits.undo();edits.push(edits.current.slice());
+assert.equal(edits.canRedo,true,'a no-op move should not discard redo history');
+edits.clear();edits.markSaved();
+for(let i=0;i<120;i++)edits.push([{...stroke,id:'n'+i}]);
+assert.equal(edits.entries.length,100,'limit retained snapshots');
+assert.equal(edits.dirty,true);
+edits.clear();
+assert.equal(edits.dirty,false,'a cleared document can match a saved state outside the undo window');
+
+const curve={...stroke,type:'pen',points:[{x:2,y:8},{x:6,y:24},{x:8,y:12}]};
+const bounds=core.shapeBounds(curve);
+assert.deepEqual(core.clampTranslation(bounds,200,-50,10,30),{x:2,y:-8});
+assert.deepEqual(core.moveShape(curve,200,-50,10,30).points,[{x:4,y:0},{x:8,y:16},{x:10,y:4}]);
+assert.equal(core.canCommit(Array(1001).fill(stroke)),false);
+const maxStrokes=Array(10).fill({points:new Array(5000)});
+assert.equal(core.canCommit(maxStrokes),true);
+assert.equal(core.canCommit([...maxStrokes,stroke]),false);
+assert.equal(core.canCommit([{points:new Array(5001)}]),false);
+console.log('image tools: shared undo snapshots, asynchronous saves, bounded translations and point limits PASS');

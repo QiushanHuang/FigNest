@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import plistlib
 import re
@@ -59,7 +60,7 @@ def sync_ui(output):
     history.mkdir(exist_ok=True)
     previous = history / datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%f')
     previous.mkdir()
-    for name in ('library.html', 'workspace.css', 'workspace.js', 'workspace-core.js', 'settings.js', 'viewer.html', 'logo.svg', 'icon.png', 'app-info.json', 'image-tools-core.js', 'image-tools.js', 'image-tools.css'):
+    for name in ('library.html', 'workspace.css', 'workspace.js', 'workspace-core.js', 'workspace-icons.js', 'native-navigation.js', 'settings.js', 'viewer.html', 'logo.svg', 'icon.png', 'app-info.json', 'image-tools-core.js', 'image-tools.js', 'image-tools.css'):
         if (target / name).exists():
             shutil.copy2(target / name, previous / name)
         shutil.copy2(SKILL / 'assets' / name, target / name)
@@ -68,7 +69,16 @@ def sync_ui(output):
     print(json.dumps({'application': str(output), 'previous_ui': str(previous), 'current_ui': str(target)}, ensure_ascii=False))
 
 
-def build(output, replace=False):
+def preview_info(info):
+    # Opening a local preview must not capture links meant for the regular app.
+    info = {**info, 'CFBundleIdentifier':'local.joshua.tuxia.preview',
+            'CFBundleDisplayName':'图匣预览', 'CFBundleName':'FigNest Preview', 'FigNestPreview':True}
+    info.pop('CFBundleURLTypes', None)
+    info.pop('FigNestExactNavigationVersion', None)
+    return info
+
+
+def build(output, replace=False, preview=False):
     stage = Path(tempfile.mkdtemp(prefix='image-viewer-app-build-')).resolve()
     dist = stage / 'dist'
     work = stage / 'work'
@@ -107,7 +117,27 @@ def build(output, replace=False):
             'CFBundleIconFile': 'AppIcon', 'CFBundlePackageType': 'APPL', 'CFBundleShortVersionString': release['version'],
             'CFBundleVersion': release['build'], 'NSHumanReadableCopyright': release['copyright'],
             'FigNestRepositoryURL': release['repository'], 'LSMinimumSystemVersion': minimum_system_version(app),
-            'NSHighResolutionCapable': True}
+            'NSHighResolutionCapable': True,
+            'CFBundleURLTypes': [{'CFBundleURLName': 'FigNest exact asset', 'CFBundleURLSchemes': ['fignest']}],
+            'FigNestExactNavigationVersion': 1}
+    if preview:
+        info = preview_info(info)
+        runtime = app_resources / 'PREVIEW_RUNTIME.txt'
+        import importlib.metadata
+        import sqlite3
+        import ssl
+        runtime.write_text(
+            'FigNest local preview ' + release['version'] + ' (' + release['build'] + ')\n'
+            'The following inventory applies to this preview. The accompanying release notices refer to older builds.\n'
+            'Python ' + sys.version + ' (see PYTHON-LICENSE.txt)\n'
+            'PyInstaller ' + importlib.metadata.version('pyinstaller') + ' (see assets/licenses)\n'
+            + ssl.OPENSSL_VERSION + ' (Apache 2.0, see assets/licenses)\n'
+            'SQLite ' + sqlite3.sqlite_version + ' (public domain)\n'
+            'Default preview library: ~/Pictures/FigNest Preview\n'
+        )
+        license_file = Path(os.__file__).parent / 'LICENSE.txt'
+        if license_file.is_file():
+            shutil.copy2(license_file, app_resources / 'PYTHON-LICENSE.txt')
     with (app / 'Contents/Info.plist').open('wb') as file:
         plistlib.dump(info, file)
     run(['/usr/bin/codesign', '--force', '--deep', '--sign', '-', str(app)])
@@ -135,9 +165,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', required=True)
     parser.add_argument('--replace', action='store_true')
-    parser.add_argument('--sync-ui', action='store_true')
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument('--sync-ui', action='store_true')
+    variants.add_argument('--preview', action='store_true', help='Isolated preview app and library without URL registration')
     args = parser.parse_args()
     if args.sync_ui:
         sync_ui(args.output)
     else:
-        build(args.output, args.replace)
+        build(args.output, args.replace, args.preview)

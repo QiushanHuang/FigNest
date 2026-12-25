@@ -6,8 +6,10 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var window: NSWindow?
     private var webView: WKWebView?
     private var serverPort: Int?
+    private var pendingAssetQuery: String?
     private var pageReady = false
     private var pendingSettings = false
+    private let preview = Bundle.main.object(forInfoDictionaryKey: "FigNestPreview") as? Bool == true
     private var approvedClose = false
     private var checkingEdits = false
 
@@ -37,9 +39,8 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         menu.addItem(viewItem)
         NSApp.mainMenu = menu
 
-        guard let url = startOrReuseServer() else { return }
-        serverPort = url.port
         let configuration = WKWebViewConfiguration()
+        if preview { configuration.websiteDataStore = .nonPersistent() }
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         let web = WKWebView(frame: .zero, configuration: configuration)
         web.uiDelegate = self
@@ -47,15 +48,49 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         self.webView = web
         let frame = NSRect(x: 0, y: 0, width: 1220, height: 800)
         let window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = "FigNest · 图匣"
+        window.title = preview ? "FigNest · 图匣预览" : "FigNest · 图匣"
         window.delegate = self
         window.minSize = NSSize(width: 720, height: 520)
         window.center()
         window.contentView = web
         window.makeKeyAndOrderFront(nil)
         self.window = window
-        web.load(URLRequest(url: url))
         NSApp.activate(ignoringOtherApps: true)
+        // Let the window paint and handle events during cold starts and library migration.
+        let progress = NSProgressIndicator()
+        progress.style = .spinning
+        progress.controlSize = .regular
+        progress.translatesAutoresizingMaskIntoConstraints = false
+        progress.setAccessibilityLabel("正在打开图库")
+        web.addSubview(progress)
+        NSLayoutConstraint.activate([
+            progress.centerXAnchor.constraint(equalTo: web.centerXAnchor),
+            progress.centerYAnchor.constraint(equalTo: web.centerYAnchor)
+        ])
+        progress.startAnimation(nil)
+        guard let resources = Bundle.main.resourceURL else {
+            showError("未找到应用资源。", startup: true)
+            return
+        }
+        let backend = resources.appendingPathComponent("backend/library-backend")
+        let location = preview ? "Pictures/FigNest Preview" : "Pictures/ImageCollectionViewer"
+        let data = ProcessInfo.processInfo.environment["FIGNEST_DATA_DIR"].map { URL(fileURLWithPath: $0) } ??
+            FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(location)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = Self.startOrReuseServer(backend: backend, data: data)
+            DispatchQueue.main.async { [weak self] in
+                progress.stopAnimation(nil)
+                progress.removeFromSuperview()
+                guard let self, !self.approvedClose else { return }
+                switch result {
+                case .success(let url):
+                    self.serverPort = url.port
+                    self.webView?.load(URLRequest(url: url))
+                case .failure(let error):
+                    self.showError(error.localizedDescription, startup: true)
+                }
+            }
+        }
     }
 
     @objc private func reloadPage(_ sender: Any?) {
@@ -65,21 +100,30 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     private func checkUnsaved(_ completion: @escaping (Bool) -> Void) {
+        guard serverPort != nil else { completion(true); return }
         guard let web = webView, !checkingEdits else { completion(false); return }
         checkingEdits = true
-        web.evaluateJavaScript("window.figNestImageEdits?.dirty() ?? false") { [weak self] value, error in
+        web.evaluateJavaScript("window.figNestPendingWork?.() ?? (window.figNestImageEdits?.dirty() ? 'markup' : '')") { [weak self] value, error in
             guard let self else { completion(false); return }
             guard error == nil else { self.checkingEdits = false; completion(false); return }
-            guard value as? Bool == true else { self.checkingEdits = false; completion(true); return }
+            guard let kind = value as? String, !kind.isEmpty else { self.checkingEdits = false; completion(true); return }
+            if kind == "busy" {
+                self.checkingEdits = false
+                self.showError("正在保存或传输文件，请在操作完成后重试。")
+                completion(false)
+                return
+            }
+            let note = kind == "note"
             let alert = NSAlert()
-            alert.messageText = "图片标注尚未保存"
-            alert.informativeText = "保存标注后继续，或返回图片继续编辑。"
+            alert.messageText = note ? "备注尚未保存" : "图片标注尚未保存"
+            alert.informativeText = note ? "放弃编辑会丢失本次文字修改。已上传的附件会保留。" : "保存标注后继续，或返回图片继续编辑。"
             alert.addButton(withTitle: "保存并继续")
             alert.addButton(withTitle: "继续编辑")
             alert.addButton(withTitle: "放弃编辑")
             let response = alert.runModal()
             if response == .alertFirstButtonReturn {
-                web.callAsyncJavaScript("return await window.figNestImageEdits.save();", arguments: [:], in: nil, in: .page) { result in
+                let save = note ? "return await saveNote();" : "return await window.figNestImageEdits.save();"
+                web.callAsyncJavaScript(save, arguments: [:], in: nil, in: .page) { result in
                     self.checkingEdits = false
                     switch result {
                     case .success(let value): completion(value as? Bool == true)
@@ -87,7 +131,8 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                     }
                 }
             } else if response == .alertThirdButtonReturn {
-                web.evaluateJavaScript("window.figNestImageEdits.discard();") { _, error in
+                let discard = note ? "document.getElementById('note-dialog').close();" : "window.figNestImageEdits.discard();"
+                web.evaluateJavaScript(discard) { _, error in
                     self.checkingEdits = false; completion(error == nil)
                 }
             } else { self.checkingEdits = false; completion(false) }
@@ -113,7 +158,7 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         let credits = NSAttributedString(string: "Organize, compare and present your visual work.\nQiushan · @QiushanHuang",
                                          attributes: [.font: NSFont.systemFont(ofSize: 12)])
         NSApp.orderFrontStandardAboutPanel(options: [
-            .applicationName: "FigNest · 图匣",
+            .applicationName: preview ? "FigNest · 图匣预览" : "FigNest · 图匣",
             .applicationVersion: info["CFBundleShortVersionString"] as? String ?? "",
             .version: info["CFBundleVersion"] as? String ?? "",
             .credits: credits
@@ -135,48 +180,64 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         pageReady = true
         if pendingSettings { pendingSettings = false; showSettings(nil) }
+        openPendingAsset()
     }
 
-    private func startOrReuseServer() -> URL? {
-        guard let resources = Bundle.main.resourceURL else { return nil }
-        let backend = resources.appendingPathComponent("backend/library-backend")
-        // Optional isolated development/test store; normal launch uses the existing personal library.
-        let data = ProcessInfo.processInfo.environment["FIGNEST_DATA_DIR"].map { URL(fileURLWithPath: $0) } ??
-            FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Pictures/ImageCollectionViewer")
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard !preview, urls.count == 1, let url = urls.first,
+              url.scheme == "fignest", url.host == "asset", url.path.isEmpty,
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let query = components.percentEncodedQuery else { return }
+        pendingAssetQuery = query
+        openPendingAsset()
+    }
+
+    private func openPendingAsset() {
+        guard pageReady, let query = pendingAssetQuery else { return }
+        pendingAssetQuery = nil
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        webView?.callAsyncJavaScript("return await window.figNestOpenAsset(query);",
+            arguments: ["query": query], in: nil, in: .page) { _ in }
+    }
+
+    private nonisolated static func startOrReuseServer(backend: URL, data: URL) -> Result<URL, Error> {
         let process = Process()
         process.executableURL = backend
         process.arguments = ["--data", data.path, "launch", "--no-open"]
         let stdout = Pipe()
-        let stderr = Pipe()
+        // Drain before waiting. Parse the final line so warnings emitted by
+        // the runtime do not hide either the address or the error diagnostic.
         process.standardOutput = stdout
-        process.standardError = stderr
+        process.standardError = stdout
         do {
             try process.run()
-            process.waitUntilExit()
             let output = stdout.fileHandleForReading.readDataToEndOfFile()
-            let errorOutput = stderr.fileHandleForReading.readDataToEndOfFile()
-            if process.terminationStatus == 0,
-               let response = try JSONSerialization.jsonObject(with: output) as? [String: String],
+            process.waitUntilExit()
+            let lines = String(decoding: output, as: UTF8.self).split(separator: "\n")
+            if process.terminationStatus == 0, let line = lines.last,
+               let response = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: String],
                let address = response["url"],
                let url = URL(string: address),
                url.scheme == "http", url.host == "127.0.0.1" {
-                return url
+                return .success(url)
             }
-            let message = String(data: errorOutput, encoding: .utf8) ?? "图库服务没有返回可用地址。"
-            showError(message)
+            let message = lines.last.map { String($0.prefix(600)) } ??
+                ("无法连接本机服务。请查看 " + data.appendingPathComponent("server.log").path)
+            return .failure(NSError(domain: "FigNest", code: Int(process.terminationStatus),
+                                    userInfo: [NSLocalizedDescriptionKey: message]))
         } catch {
-            showError("无法启动图库服务：\(error.localizedDescription)")
+            return .failure(error)
         }
-        return nil
     }
 
-    private func showError(_ message: String) {
+    private func showError(_ message: String, startup: Bool = false) {
         let alert = NSAlert()
-        alert.messageText = "图匣暂时无法打开"
+        alert.messageText = startup ? "图匣暂时无法打开" : "操作未完成"
         alert.informativeText = message
         alert.alertStyle = .warning
         alert.runModal()
-        NSApp.terminate(nil)
+        if startup { NSApp.terminate(nil) }
     }
 
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,

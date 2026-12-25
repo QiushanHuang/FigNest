@@ -27,6 +27,7 @@ import urllib.request
 import uuid
 import webbrowser
 import gallery
+from thumbnails import ThumbnailCache
 from markup import MarkupConflict, validate_document
 
 DEFAULT_DATA = Path.home() / 'Pictures/ImageCollectionViewer'
@@ -41,7 +42,11 @@ PREFERENCE_DEFAULTS = {'theme': 'light', 'layout': 'grid', 'thumbnail': 260, 'in
 
 
 def asset_kind(filename):
-    ext = Path(filename).suffix.lower()
+    # The snapshot passes plain basenames. Preserve Path semantics for paths and dotfiles.
+    if isinstance(filename, str) and '/' not in filename and not filename.startswith('.'):
+        ext = os.path.splitext(filename)[1].lower()
+    else:
+        ext = Path(filename).suffix.lower()
     if ext in gallery.MIMES:
         return 'image'
     if ext in ('.mp4', '.mov', '.webm', '.mkv'):
@@ -81,6 +86,84 @@ def boolean(value):
     if type(value) is not bool:
         raise ValueError('expected true or false')
     return int(value)
+
+
+def _search_text(row):
+    values = (str(row.get(k, '')) for k in ('title', 'filename', 'relative_path', 'note', 'caption', 'group'))
+    return ' '.join([*values, *row.get('tags', ()), *map(str, row.get('fields', {}).values())]).casefold()
+
+
+class _SmartQuery:
+    """Prepare a saved query once per snapshot, retaining literal AND search."""
+    def __init__(self, query):
+        self.library = query.get('library_id')
+        self.group = query.get('group')
+        self.kind = query.get('kind')
+        self.favorite = query.get('favorite')
+        self.tags = query.get('tags', ())
+        self.fields = [(key, value) for key, value in query.get('fields', {}).items() if value]
+        self.words = query.get('search', '').casefold().split()
+
+    def matches(self, row, search_text=None):
+        if ((self.library and row['library_id'] != self.library)
+                or (self.group and row['group'] != self.group)
+                or (self.kind and row['asset_kind'] != self.kind)
+                or (self.favorite is not None and bool(row['favorite']) != self.favorite)):
+            return False
+        for tag in self.tags:
+            if tag not in row.get('tags', ()):
+                return False
+        for key, value in self.fields:
+            if row.get('fields', {}).get(key) != value:
+                return False
+        if self.words:
+            if search_text is None:
+                search_text = _search_text(row)
+            for word in self.words:
+                if word not in search_text:
+                    return False
+        return True
+
+
+def _active_folders(c):
+    """Walk only from live roots. Orphans, cycles and descendants of trash stay out."""
+    # Equal names in different branches retain catalog order, independent of the sibling index.
+    folders = [dict(r) for r in c.execute('SELECT * FROM folders ORDER BY name,rowid') if not r['deleted_at']]
+    children = {}
+    for folder in folders:
+        children.setdefault(folder['parent_id'] or None, []).append(folder)
+    pending = [(None, '')]
+    while pending:
+        parent, prefix = pending.pop()
+        for folder in children.get(parent, ()):
+            folder['path'] = prefix + folder['name']
+            folder['query'] = json.loads(folder['query'])
+            folder['count'] = 0
+            pending.append((folder['id'], folder['path'] + ' / '))
+    return {f['id']: f for f in folders if 'path' in f}
+
+
+def _summarize_images(images, folders, libraries, blob_counts):
+    rules = [(f['id'], _SmartQuery(f['query'])) for f in folders.values() if f['kind'] == 'smart']
+    needs_text = any(query.words for _, query in rules)
+    for row in images:
+        lib = libraries[row['library_id']]
+        lib['count'] += 1
+        lib['hidden_count'] += row['hidden']
+        lib['missing_count'] += row['missing']
+        row['duplicate_count'] = blob_counts[row['blob']]
+        search_text = _search_text(row) if needs_text else None
+        row['smart_folders'] = [fid for fid, query in rules if query.matches(row, search_text)]
+        if row['hidden'] or not (row['folders'] or row['smart_folders']):
+            continue
+        # A photo in two siblings, their parent and a smart folder is still one photo per ancestor.
+        counted = set()
+        for fid in row['folders'] + row['smart_folders']:
+            while fid and fid not in counted:
+                counted.add(fid)
+                folder = folders[fid]
+                folder['count'] += 1
+                fid = folder['parent_id']
 
 
 class Store:
@@ -546,25 +629,21 @@ class Store:
 
     @staticmethod
     def query_matches(row, query):
-        words = query.get('search', '').casefold().split()
-        haystack = ' '.join(str(row.get(k, '')) for k in ('title', 'filename', 'relative_path', 'note', 'caption', 'group'))
-        haystack += ' ' + ' '.join(row.get('tags', [])) + ' ' + ' '.join(str(v) for v in row.get('fields', {}).values())
-        return (all(word in haystack.casefold() for word in words)
-                and (not query.get('library_id') or row['library_id'] == query['library_id'])
-                and (not query.get('group') or row['group'] == query['group'])
-                and (not query.get('kind') or row['asset_kind'] == query['kind'])
-                and ('favorite' not in query or bool(row['favorite']) == query['favorite'])
-                and all(tag in row.get('tags', []) for tag in query.get('tags', []))
-                and all(row.get('fields', {}).get(k) == v for k, v in query.get('fields', {}).items() if v))
+        return _SmartQuery(query).matches(row)
 
     @staticmethod
     def folder_descendants(folders, ident):
+        children = {}
+        for folder in folders:
+            children.setdefault(folder.get('parent_id'), []).append(folder['id'])
         result = {ident}
-        while True:
-            children = {r['id'] for r in folders if r.get('parent_id') in result}
-            if children <= result:
-                return result
-            result.update(children)
+        pending = [ident]
+        while pending:
+            for child in children.get(pending.pop(), ()):
+                if child not in result:
+                    result.add(child)
+                    pending.append(child)
+        return result
 
     @staticmethod
     def ensure_folder(c, name, parent_id):
@@ -996,57 +1075,40 @@ class Store:
         with self.db() as c:
             c.execute('BEGIN')  # One consistent read snapshot, including concurrent CLI imports.
             libraries = [dict(x) for x in c.execute('SELECT * FROM libraries WHERE deleted_at IS NULL ORDER BY created')]
-            all_folders = {r['id']: dict(r) for r in c.execute('SELECT * FROM folders ORDER BY name')}
-            def folder_active(ident, seen=None):
-                seen = seen or set()
-                row = all_folders.get(ident)
-                return bool(row and not row['deleted_at'] and ident not in seen and
-                            (not row['parent_id'] or folder_active(row['parent_id'], seen | {ident})))
-            folders = [r for key, r in all_folders.items() if folder_active(key)]
-            for f in folders:
-                names, parent = [f['name']], f['parent_id']
-                while parent:
-                    names.insert(0, all_folders[parent]['name'])
-                    parent = all_folders[parent]['parent_id']
-                f['path'] = ' / '.join(names)
-                f['query'] = json.loads(f['query'])
-            active_libraries = {x['id'] for x in libraries}
-            active_folders = {x['id'] for x in folders}
+            active_libraries = {lib['id']: lib for lib in libraries}
+            folders = _active_folders(c)
             members = {}
             for row in c.execute('SELECT * FROM membership'):
-                if row['folder_id'] in active_folders:
+                if row['folder_id'] in folders:
                     members.setdefault(row['image_id'], []).append(row['folder_id'])
-            counts = dict(c.execute('SELECT image_id,COUNT(*) FROM versions GROUP BY image_id').fetchall())
+            counts = dict(c.execute('SELECT image_id,COUNT(*) FROM versions GROUP BY image_id'))
             images = []
-            for row in c.execute('SELECT * FROM images WHERE deleted_at IS NULL ORDER BY library_id,source_key'):
+            blob_counts = {}
+            for row in c.execute('''SELECT id,library_id,blob,favorite,hidden,note,missing,updated,metadata,user_tags,renamed_title
+                                    FROM images WHERE deleted_at IS NULL ORDER BY library_id,source_key'''):
                 if row['library_id'] not in active_libraries:
                     continue
                 meta = json.loads(row['metadata'])
-                images.append({**meta, **{k: row[k] for k in ('id', 'library_id', 'blob', 'favorite', 'hidden', 'note', 'missing', 'updated')},
-                               'title': row['renamed_title'] or meta['title'],
-                               'asset_kind': asset_kind(meta['filename']), 'user_tags': json.loads(row['user_tags']),
-                               'tags': list(dict.fromkeys([*meta.get('tags', []), *json.loads(row['user_tags'])])),
-                               'folders': members.get(row['id'], []), 'version_count': counts[row['id']], 'url': '/media/' + row['id']})
-            blob_counts = {}
-            for r in images:
-                blob_counts[r['blob']] = blob_counts.get(r['blob'], 0) + 1
-            for r in images:
-                r['duplicate_count'] = blob_counts[r['blob']]
-                r['smart_folders'] = [f['id'] for f in folders if f['kind'] == 'smart' and self.query_matches(r, f['query'])]
-            for f in folders:
-                descendants = self.folder_descendants(folders, f['id'])
-                f['count'] = sum(not r['hidden'] and (bool(descendants.intersection(r['folders'])) or
-                                     bool(descendants.intersection(r['smart_folders']))) for r in images)
+                ident, blob = row['id'], row['blob']
+                user_tags = json.loads(row['user_tags'])
+                meta.update(id=ident, library_id=row['library_id'], blob=blob, favorite=row['favorite'],
+                            hidden=row['hidden'], note=row['note'], missing=row['missing'], updated=row['updated'],
+                            title=row['renamed_title'] or meta['title'], asset_kind=asset_kind(meta['filename']),
+                            user_tags=user_tags, tags=list(dict.fromkeys([*meta.get('tags', []), *user_tags])),
+                            folders=members.get(ident, []), version_count=counts[ident], url='/media/' + ident)
+                images.append(meta)
+                blob_counts[blob] = blob_counts.get(blob, 0) + 1
             exports = [dict(x) for x in c.execute('SELECT * FROM exports ORDER BY created DESC')]
+            latest_by_library = {}
             for export in exports:
                 export['url'] = '/exports/' + export['id']
+                if not export['folder_id']:
+                    latest_by_library.setdefault(export['library_id'], export)
             for lib in libraries:
                 lib['import_options'] = {**IMPORT_DEFAULTS, **json.loads(lib['import_options'])}
                 lib['can_refresh'] = bool(lib.pop('source_config'))
-                lib['count'] = sum(i['library_id'] == lib['id'] for i in images)
-                lib['hidden_count'] = sum(i['library_id'] == lib['id'] and i['hidden'] for i in images)
-                lib['missing_count'] = sum(i['library_id'] == lib['id'] and i['missing'] for i in images)
-                latest = next((e for e in exports if e['library_id'] == lib['id'] and not e['folder_id']), None)
+                lib.update(count=0, hidden_count=0, missing_count=0)
+                latest = latest_by_library.get(lib['id'])
                 lib['latest_export'] = latest
                 lib['export_stale'] = not latest or json.loads(latest['revisions']).get(lib['id']) != lib['revision']
             groups = [dict(g) for g in c.execute('SELECT * FROM groups ORDER BY library_id,name') if g['library_id'] in active_libraries]
@@ -1066,10 +1128,25 @@ class Store:
                 'folders': [dict(x) for x in c.execute('SELECT id,name,deleted_at FROM folders WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC')],
                 'attachments': [dict(x) for x in c.execute('SELECT id,kind,target_id,filename,deleted_at FROM attachments WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC')]}
             preferences = c.execute("SELECT value FROM meta WHERE key='preferences'").fetchone()
-            return {'version': VERSION, 'api_version': 1, 'store_id': self.store_id, 'libraries': libraries, 'images': images,
-                    'groups': groups, 'folders': folders, 'exports': exports, 'imports': batches, 'trash': trash,
-                    'attachments': attachments,
-                    'preferences': {**PREFERENCE_DEFAULTS, **(json.loads(preferences[0]) if preferences else {})}}
+        # The snapshot is complete. Release the read lock before computing derived data.
+        _summarize_images(images, folders, active_libraries, blob_counts)
+        return {'version': VERSION, 'api_version': 1, 'store_id': self.store_id, 'libraries': libraries, 'images': images,
+                'groups': groups, 'folders': list(folders.values()), 'exports': exports, 'imports': batches, 'trash': trash,
+                'attachments': attachments,
+                'preferences': {**PREFERENCE_DEFAULTS, **(json.loads(preferences[0]) if preferences else {})}}
+
+    def thumbnail(self, ident, cache):
+        # Look up the live image and its current digest even for cache hits. A
+        # deleted record or library must never become accessible via a preview.
+        with self.db() as c:
+            row = self.require(c, 'images', ident)
+            meta = json.loads(row['metadata'])
+            digest = row['blob']
+            mime = gallery.MIMES.get(Path(meta['filename']).suffix.lower())
+        result = cache.get(digest, mime, self.blob_path(digest))
+        if result is not None:
+            return result[0], result[1], meta
+        return self.image(ident)
 
     def image(self, ident):
         with self.write_lock():
@@ -1077,6 +1154,26 @@ class Store:
                 row = self.require(c, 'images', ident)
                 meta = json.loads(row['metadata'])
                 return self.blob_path(row['blob']).read_bytes(), gallery.MIMES.get(Path(meta['filename']).suffix.lower(), 'application/octet-stream'), meta
+
+    def _export_markups(self, rows):
+        """Read the selected images' current marks in one snapshot, including across SQL batches."""
+        documents = {}
+        with self.db() as c:
+            c.execute('BEGIN')
+            for offset in range(0, len(rows), 500):  # Stay below older SQLite parameter limits.
+                expected = {r['id']: r['blob'] for r in rows[offset:offset+500]}
+                params = ','.join('?' for _ in expected)
+                for item in c.execute(f'''SELECT i.id,i.blob,m.document FROM images i
+                        JOIN libraries l ON l.id=i.library_id
+                        LEFT JOIN image_markup m ON m.image_id=i.id AND m.blob=i.blob
+                        WHERE i.deleted_at IS NULL AND l.deleted_at IS NULL AND i.id IN ({params})''', tuple(expected)):
+                    if item['blob'] != expected.pop(item['id']):
+                        raise ValueError('export image changed; refresh and try again')
+                    if item['document'] is not None:
+                        documents[item['id']] = json.loads(item['document'])
+                if expected:
+                    raise ValueError('export selection is unavailable; refresh and try again')
+        return documents
 
     def export(self, library_id=None, folder_id=None, include_hidden=False):
         with self.write_lock():
@@ -1090,6 +1187,7 @@ class Store:
                     and (not scope or scope.intersection(r['folders'] + r['smart_folders'])) and (include_hidden or not r['hidden'])]
             title = folders[folder_id] if folder_id else libs[library_id]['name'] if library_id else '全部图库'
             payload_rows, assets = [], {}
+            documents = self._export_markups(rows)
             group_notes = {(g['library_id'], g['name']): g for g in state['groups']}
             attached_names = {}
             for item in state['attachments']:
@@ -1098,7 +1196,7 @@ class Store:
                 content = self.blob_path(r['blob']).read_bytes()
                 mime = gallery.MIMES.get(Path(r['filename']).suffix.lower(), 'application/octet-stream')
                 meta = {k: v for k, v in r.items() if k not in ('blob', 'url', 'version_count', 'preferred_source_path')}
-                meta['markup'] = self.markup(r['id'])['document']
+                meta['markup'] = documents.get(r['id'])
                 group = group_notes.get((r['library_id'], r['group']), {})
                 row = {**meta, 'fields': {**meta.get('fields', {}), '个人收藏': '已收藏' if r['favorite'] else '未收藏',
                                         '隐藏状态': '已隐藏' if r['hidden'] else '可见', '图库': libs[r['library_id']]['name']},
@@ -1142,7 +1240,13 @@ class Store:
             return receipt
 
 
+class LibraryServer(ThreadingHTTPServer):
+    # Thumbnail requests from multiple views can arrive in the same frame.
+    request_queue_size = 64
+
+
 def make_server(store, port=0):
+    thumbnails = ThumbnailCache()
     token = secrets.token_urlsafe(32)
     pending, attachment_pending, upload_lock = {}, {}, threading.RLock()
 
@@ -1162,7 +1266,11 @@ def make_server(store, port=0):
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                # Scrolling or replacing a search can cancel a lazy image.
+                pass
 
         def send_attachment(self, item):
             self.send_response(200)
@@ -1189,7 +1297,7 @@ def make_server(store, port=0):
                                      extra={'Content-Security-Policy': "sandbox; default-src 'none'"})
                 if path == '/logo.png':
                     return self.send((ASSETS / 'icon.png').read_bytes(), 'image/png')
-                if path in ('/workspace.css', '/workspace.js', '/workspace-core.js', '/settings.js', '/image-tools.css', '/image-tools-core.js', '/image-tools.js'):
+                if path in ('/workspace.css', '/workspace.js', '/workspace-core.js', '/workspace-icons.js', '/native-navigation.js', '/settings.js', '/image-tools.css', '/image-tools-core.js', '/image-tools.js'):
                     return self.send((ASSETS / path[1:]).read_bytes(), 'text/css' if path.endswith('.css') else 'application/javascript')
                 if path == '/health':
                     return self.send(encoded({'store_id': store.store_id, 'version': VERSION, 'pid':os.getpid()}))
@@ -1201,12 +1309,20 @@ def make_server(store, port=0):
                     if self.headers.get('X-Viewer-Token') != token:
                         return self.send(encoded({'error':'token required'}),code=403)
                     return self.send(encoded(store.markup(parse_qs(urlsplit(self.path).query).get('id',[''])[0])))
+                if path == '/api/app':
+                    if self.headers.get('X-Viewer-Token') != token:
+                        return self.send(encoded({'error':'token required'}),code=403)
+                    return self.send(encoded(APP_INFO))
                 if path == '/api/storage':
                     if self.headers.get('X-Viewer-Token') != token:
                         return self.send(encoded({'error':'token required'}),code=403)
                     return self.send(encoded(store.storage_info()))
                 if path.startswith('/media/'):
-                    data, mime, meta = store.image(path.removeprefix('/media/'))
+                    ident = path.removeprefix('/media/')
+                    if parse_qs(urlsplit(self.path).query).get('thumb') == ['1']:
+                        data, mime, meta = store.thumbnail(ident, thumbnails)
+                    else:
+                        data, mime, meta = store.image(ident)
                     headers = {'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'"}
                     if mime == 'application/octet-stream':
                         headers['Content-Disposition'] = "attachment; filename*=UTF-8''" + quote(meta['filename'])
@@ -1384,7 +1500,7 @@ def make_server(store, port=0):
             except (ValueError, KeyError, TypeError, OSError, sqlite3.Error, subprocess.SubprocessError, binascii.Error) as exc:
                 return self.send(encoded({'error': str(exc)}), code=400)
 
-    server = ThreadingHTTPServer(('127.0.0.1', port), Handler)
+    server = LibraryServer(('127.0.0.1', port), Handler)
     server.token = token
     return server
 
@@ -1400,7 +1516,9 @@ def serve(store, port):
         (store.root / 'server.json').write_text(encoded(receipt))
         print(encoded(receipt), flush=True)
         try:
-            server.serve_forever()
+            # This standalone service stops via SIGTERM or KeyboardInterrupt.
+            # Block on the socket between requests instead of polling shutdown.
+            server.serve_forever(poll_interval=None)
         except KeyboardInterrupt:
             pass
         finally:

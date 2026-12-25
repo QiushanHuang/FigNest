@@ -5,6 +5,8 @@ The runtime backend uses Python 3.10+ and the standard library. The live interfa
 | Path | Responsibility |
 | --- | --- |
 | `scripts/library.py` | SQLite store, loopback API, CLI, import/export |
+| `scripts/thumbnails.py` | Optional Image I/O previews and per-service in-memory cache |
+| `assets/workspace-icons.js` | Local line icons for navigation and controls |
 | `assets/workspace-core.js` | Pure selection/filtering behavior |
 | `assets/workspace.js`, `settings.js` | Browser interaction and settings |
 | `assets/library.html`, `workspace.css` | Application shell and styling |
@@ -22,7 +24,19 @@ node tests/test_image_tools.js
 node tests/test_ux.js
 node tests/test_settings.js
 node tests/test_drop.js
+node tests/test_native_navigation.js
+node tests/test_offline_viewer.js
 ```
+
+The optional browser suites use an existing Playwright module and local Chrome. They run with synthetic fixtures. The workspace test starts a temporary loopback service.
+
+```sh
+node tests/browser_workspace.cjs
+node tests/browser_image_tools.cjs
+node tests/browser_offline_viewer.cjs
+```
+
+Use `python3 native/build_app.py --preview --output dist/FigNest-Preview.app` for an isolated build. It uses a distinct bundle identifier, omits URL registration, and defaults to `~/Pictures/FigNest Preview`. An explicit `FIGNEST_DATA_DIR` overrides that default. Point it only at a test directory during validation. Build a complete application for backend changes.
 
 Native menu checks run on macOS. Before a release, verify the actual packaged App, settings with text-field focus, persistence after reopening, Finder reveal, mixed-file import, comparison, and offline export. Keep tests separate from a personal library.
 
