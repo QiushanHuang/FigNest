@@ -85,7 +85,7 @@ Run `python3 scripts/library.py launch` to open the regular local library. Choos
 
 <a id="中文"></a>
 
-## 中文
+## 图匣 · 整理、比较与标注图片
 
 [English](#english) · [简体中文](#中文) · [使用指南](docs/USER_GUIDE.md#中文) · [4.5 更新说明](docs/releases/v4.5.0.md#中文) · [下载](https://github.com/QiushanHuang/FigNest/releases)
 

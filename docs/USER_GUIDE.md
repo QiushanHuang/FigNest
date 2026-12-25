@@ -85,7 +85,7 @@ Run `python3 scripts/library.py --help`. Use `state` for exact IDs, `import` or 
 
 ---
 <a id="中文"></a>
-## 中文
+## 图匣使用指南
 
 [English](#english) · [简体中文](#中文)
 
