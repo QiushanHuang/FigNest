@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="118" height="32" viewBox="0 0 118 32" role="img" aria-label="Automation">
+  <title>Automation</title>
+  <rect y="2" width="118" height="28" rx="6" fill="#394B64"/>
+  <path transform="translate(9 8) scale(.67)" d="M9 3H7a2 2 0 0 0-2 2v4l-3 3 3 3v4a2 2 0 0 0 2 2h2M15 3h2a2 2 0 0 1 2 2v4l3 3-3 3v4a2 2 0 0 1-2 2h-2" fill="none" stroke="white" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="70.5" y="20.5" text-anchor="middle" fill="white" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,PingFang SC,Microsoft YaHei,sans-serif" font-size="13" font-weight="550">Automation</text>
+</svg>

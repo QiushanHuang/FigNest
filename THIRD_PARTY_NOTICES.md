@@ -1,28 +1,16 @@
 # Third-party notices
 
-The FigNest 4.3.0 macOS package includes the following runtime components. Original
-license and copyright notices are retained under `assets/licenses` in this source
-package and under `Contents/Resources/assets/licenses` in the application.
-`Contents/Resources/THIRD_PARTY_NOTICES.md` accompanies the application.
+FigNest 4.6.0 for macOS uses the following runtime components. Their original notices are in `assets/licenses` in the source tree and `Contents/Resources/assets/licenses` inside the Mac application. The release bundle also includes `Contents/Resources/LOCAL_RUNTIME.txt` and `Contents/Resources/PYTHON-LICENSE.txt`.
 
-| Component | Version / notice |
+| Component | Version and notice |
 | --- | --- |
-| CPython | 3.14.7 — [PSF license and historical notices](assets/licenses/Python-3.14.7-LICENSE.txt) |
-| PyInstaller bootloader | 6.22.3 — [COPYING and bootloader exception](assets/licenses/PyInstaller-6.22.3-COPYING.txt) |
-| OpenSSL | 3.6.4 — [Apache 2.0 license](assets/licenses/OpenSSL-3.6.4-LICENSE.txt) |
-| Expat incorporated in CPython | [MIT notice](assets/licenses/CPython-Expat-COPYING.txt) |
-| mpdecimal | 4.0.1 — [copyright and BSD notice](assets/licenses/Mpdecimal-COPYRIGHT.txt) |
-| Zstandard | 1.5.7 — [BSD license](assets/licenses/Zstandard-BSD-LICENSE.txt) |
-| liblzma / XZ Utils | 5.8.4 — [0BSD license](assets/licenses/XZ-0BSD-LICENSE.txt), [component overview](assets/licenses/XZ-COPYING.txt) |
-| SQLite | 3.53.4 — [public-domain dedication](https://www.sqlite.org/copyright.html) |
+| CPython | 3.12.14 · [PSF license and historical notices](assets/licenses/Python-3.12.14-LICENSE.txt) |
+| PyInstaller bootloader | 6.22.3 · [COPYING and bootloader exception](assets/licenses/PyInstaller-6.22.3-COPYING.txt) |
+| OpenSSL | 3.6.4 · [Apache 2.0 license](assets/licenses/OpenSSL-3.6.4-LICENSE.txt) |
+| mpdecimal | 4.0.1 · [Copyright and BSD notice](assets/licenses/Mpdecimal-COPYRIGHT.txt) |
+| liblzma / XZ Utils | 5.8.4 · [0BSD license](assets/licenses/XZ-0BSD-LICENSE.txt) and [component overview](assets/licenses/XZ-COPYING.txt) |
+| SQLite | 3.53.4 · [Public-domain dedication](assets/licenses/SQLite-PUBLIC-DOMAIN.txt) |
 
-CPython and its dependencies are bundled by PyInstaller with library paths relocated
-for standalone operation. FigNest does not patch their source code. System libraries,
-AppKit and WebKit are supplied by macOS. The current packaged runtime requires
-macOS 27+ on Apple Silicon; a source build inherits its selected runtime requirements.
+PyInstaller relocates the Python runtime and its dependent libraries for standalone use. macOS supplies AppKit, WebKit, Image I/O and system libraries, including the Expat library used by this build. The runtime inventory records versions seen on the build host. System library versions can differ on another Mac.
 
-The earlier Python 3.10.4, PyInstaller 5.1 and OpenSSL 1.1.1n notice files remain for
-the historical 4.1.0 distribution. They do not describe the current runtime.
-
-The icon is a project-created AI-assisted asset, not copied from another image
-manager. Other products mentioned in documentation retain their names and rights.
+Earlier notices remain in the source tree for historical packages. The application icon was created for FigNest with AI assistance. Other products mentioned in documentation retain their names and rights.

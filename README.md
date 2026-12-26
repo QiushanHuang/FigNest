@@ -1,37 +1,40 @@
 <a id="english"></a>
 
-# FigNest · 图匣
+# <img src="docs/brand/fignest-icon.png" width="42" alt="FigNest icon" align="absmiddle"> FigNest
 
-[English](#english) · [简体中文](#中文) · [User guide](docs/USER_GUIDE.md) · [4.5 changes](docs/releases/v4.5.0.md) · [Downloads](https://github.com/QiushanHuang/FigNest/releases)
+[![English](docs/badges/english-active.svg)](#english) [![简体中文](docs/badges/chinese.svg)](#中文) [![4.6.0 release](docs/badges/release-en.svg)](https://github.com/QiushanHuang/FigNest/releases/tag/v4.6.0) [![User guide](docs/badges/guide-en.svg)](docs/USER_GUIDE.md#english) [![What’s new](docs/badges/changes-en.svg)](docs/releases/v4.6.0.md#english) [![Try the demo](docs/badges/demo-en.svg)](#demo-en)
 
-<img src="docs/brand/fignest-icon.png" width="88" alt="FigNest">
+**Compare figures across projects, mark the differences and share the review as one offline HTML file.**
 
-**Compare figures across projects, mark the differences, and share a review in one HTML file.**
+Keep one figure in several virtual folders without moving the original. Select 2–4 images, link their views and zoom into the same detail. Notes, tags and annotations stay with the library item.
 
-Keep a plot in both a paper folder and a presentation shortlist without moving its source file. Add a note explaining why you chose it. When a new result arrives, put the two versions side by side and zoom in together.
+![Two plots in the English interface, with linked views, matching pixel guides and a marked region](docs/images/comparison-4.6-en.png)
 
-[![CI](https://github.com/QiushanHuang/FigNest/actions/workflows/ci.yml/badge.svg)](https://github.com/QiushanHuang/FigNest/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/QiushanHuang/FigNest)](https://github.com/QiushanHuang/FigNest/releases/latest)
-[![Source runtime](https://img.shields.io/badge/Python-3.10%2B-356592)](CONTRIBUTING.md)
+## Download 4.6.0
 
-![Two synthetic plots with linked views, a guide at x = 400 px and a highlighted region](docs/images/comparison-4.5.png)
+[![Download the Mac DMG](docs/badges/dmg.svg)](https://github.com/QiushanHuang/FigNest/releases/download/v4.6.0/FigNest-v4.6.0-macOS-arm64.dmg) [![Download the Mac ZIP](docs/badges/zip.svg)](https://github.com/QiushanHuang/FigNest/releases/download/v4.6.0/FigNest-v4.6.0-macOS-arm64.zip) [![Download source](docs/badges/source-en.svg)](https://github.com/QiushanHuang/FigNest/releases/download/v4.6.0/FigNest-v4.6.0-source.zip) [![Download skill](docs/badges/skill-en.svg)](https://github.com/QiushanHuang/FigNest/releases/download/v4.6.0/FigNest-v4.6.0-skill.zip) [![SHA-256 checksums](docs/badges/hash-en.svg)](https://github.com/QiushanHuang/FigNest/releases/download/v4.6.0/SHA256SUMS.txt)
 
-*The interface is in Simplified Chinese. The screenshots use synthetic figures from the included demo.*
+**Mac app** · Apple Silicon · macOS 27 or later · Runtime included. Open the DMG and drag the app to Applications, or unzip the Mac ZIP. The app is locally signed and has not been notarized by Apple.
 
-## Choose a starting point
+**Browser edition** · macOS or Linux · Python 3.10+ and a modern browser. Extract the source ZIP and run `python3 scripts/library.py launch` from its top-level folder. The optional skill ZIP contains the `image-collection-viewer` folder for compatible assistants.
 
-| You want to… | Start here |
-| --- | --- |
-| Install the published Mac app | [Download 4.4.0](https://github.com/QiushanHuang/FigNest/releases/tag/v4.4.0) for Apple Silicon and macOS 27+. The DMG and ZIP include the runtime. The app is ad-hoc signed and has no Apple notarization. |
-| Try the 4.5.0 source preview | Run the demo below on macOS or Linux with Python 3.10+ and a current browser. The browser edition uses the Python standard library. |
-| Build a separate Mac preview | Follow the [preview build instructions](CONTRIBUTING.md). The preview app uses its own library by default. |
-| Read a shared gallery | Open the exported HTML directly in a browser. It works offline without FigNest or Python. |
+**Upgrading?** Save edits, finish transfers, close the live viewers, stop the matching service and back up the entire data folder before replacing the app. [Backup and update instructions](docs/USER_GUIDE.md#backup-en)
 
-**Updating an existing library?** Save edits, finish transfers, close live viewers and [stop the old service and back up the full library](docs/USER_GUIDE.md#backup-en) before switching versions.
+## Switch languages without losing your place
 
-## Try a comparison with 12 sample figures
+Choose the **globe** in the workspace or preview, or open **Settings → Display → Language**. Select **English**, **Simplified Chinese** or **System default**. The native menus and window title follow your choice. Your filenames, labels and notes keep their original text.
 
-Run these commands from the repository root. The demo creates a fresh directory for the sample images, library and offline export.
+- **New libraries** follow the system or browser language. Existing libraries keep their Chinese interface until you choose another language.
+- **While comparing**, switching languages preserves the active image, zoom, selection, unsaved marks and text drafts.
+- **When sharing**, a reader can switch the language in a new offline snapshot without changing your library. Existing HTML files stay as exported.
+
+![English workspace with the library tree, saved search, selected figure and its notes](docs/images/workspace-4.6-en.png)
+
+<a id="demo-en"></a>
+
+## Try it with 12 sample figures
+
+From the source folder, run the following in a terminal. The demo creates a separate temporary library with synthetic plots.
 
 ```sh
 demo_dir="$(mktemp -d)"
@@ -39,80 +42,77 @@ python3 examples/create_demo.py --output "$demo_dir/figures" --data "$demo_dir/l
 python3 scripts/library.py --data "$demo_dir/library" launch
 ```
 
-1. Open **Materials review**. Check the boxes on **Relaxation profile · 01** and **Response comparison · 01**.
-2. Choose **并排比较** (Compare), then **联动视图** (Link views). Zoom in on either plot.
-3. Choose **单独查看** (View alone), then **返回比较** (Return). The comparison restores the zoom, position and active image.
-4. Open **标注工具** (Annotation tools) to mark a region. Save with **⌘S** or **Ctrl+S**. Choose **导出** (Export) in the main window to create a new read-only snapshot.
+1. Open **Materials review** and select **Relaxation profile · 01** and **Response comparison · 01**.
+2. Choose **Compare → Link views**. Zoom in, choose **View alone**, then **Back to comparison**.
+3. Open **Annotation tools**. Add a guide or a box and save with **⌘S** or **Ctrl+S**.
+4. Choose **Export** in the workspace. Open the new HTML file in a browser to review the saved marks offline.
 
-After closing the demo, stop its service in the same shell.
+After closing the demo, stop its service in the same terminal.
 
 ```sh
 python3 scripts/library.py --data "$demo_dir/library" stop
 ```
 
-## What's new in 4.5
+## Everyday shortcuts
 
-![The 4.5 workspace showing a selected figure, its source, notes, tags and folders](docs/images/workspace-4.5.png)
-
-- **Find your place again.** Back and Forward restore filters, page and scroll position. Filter by an exact tag or find items missing a metadata field.
-- **Keep a shortlist across libraries.** The bottom bar offers preview for one item, comparison for 2–4 images, and sequential review for larger or mixed selections.
-- **Work on the active image.** A shared toolbar keeps comparison panes aligned. Each image retains its own marks and save state.
-- **Review offline.** New library snapshots support linked two-image comparisons across groups and pages. Earlier exports stay unchanged.
-
-The grid reuses cards during selection, and the editor reuses existing marks when you pan. Large raster images on macOS can take longer to display the first time while FigNest creates smaller previews. See the [measurements and trade-offs](docs/releases/v4.5.0.md#performance).
-
-## Use your own files
-
-Run `python3 scripts/library.py launch` to open the regular local library. Choose **导入** (Import) to add files or a directory. You can preserve the folder hierarchy, assign tags and save rules for repeat imports. The [CLI and API guide](docs/automation.md) covers refresh and export by library ID.
-
-| Task | Shortcut or control |
+| Task | Shortcut |
 | --- | --- |
-| Search in the current scope | ⌘K / ⌘F |
-| Move across results | Arrow keys, Home / End, Page Up / Page Down |
-| Select a range or all filtered items | Shift + select, ⌘A |
-| Open a preview or compare selected images | Space / Enter, ⌘Enter |
-| Pan, box zoom or measure pixels | V / Z / R |
-| Save marks or undo an edit | ⌘S / ⌘Z |
+| Search the current scope | ⌘K or ⌘F |
+| Go back or forward with filters intact | ⌘[ or ⌘] |
+| Move through results and across pages | Arrow keys, Home, End, Page Up, Page Down |
+| Select a range or all results | Shift + select, ⌘A |
+| Preview or compare a selection | Space or Enter, ⌘Enter |
+| Pan, box zoom or measure in pixels | V, Z, R |
+| Save annotations or undo | ⌘S, ⌘Z |
 | Open Mac settings | ⌘, |
 
-**Import limits.** A browser import accepts up to 5,000 items and 256 MiB per batch, with a 20 MiB limit per file. Each note attachment can be up to 2 GiB.
+**Library and privacy.** The regular app and browser edition use `~/Pictures/ImageCollectionViewer` by default. Copy that whole directory to back up both the SQLite database and managed files. Offline exports include original file contents, notes and saved annotations. Note attachments are listed by name only. Check the scope before sharing.
 
-**Storage and sharing.** The regular library keeps managed copies and a SQLite database under `~/Pictures/ImageCollectionViewer`. Back up the entire folder to include file contents. Virtual folders and annotations leave originals untouched. Exported HTML includes original file bytes, notes and saved marks. Note attachments are listed by name only. Check the export scope before sharing.
+**Import limits.** The main browser import accepts up to 5,000 items and 256 MiB per batch, with a 20 MiB limit per file. Each note attachment can be up to 2 GiB.
 
-[User guide](docs/USER_GUIDE.md) · [Import rules](references/configuration.md) · [Automation](docs/automation.md) · [Changelog](CHANGELOG.md) · [Build and test](CONTRIBUTING.md)
+[![Automation](docs/badges/api-en.svg)](docs/automation.md) [![Build and test](docs/badges/build-en.svg)](CONTRIBUTING.md) [![Validation](docs/badges/validate-en.svg)](docs/validation.md#release-46) [![Changelog](docs/badges/history-en.svg)](CHANGELOG.md) [![GitHub Actions](docs/badges/ci.svg)](https://github.com/QiushanHuang/FigNest/actions/workflows/ci.yml)
+
+[Qiushan · @QiushanHuang](https://github.com/QiushanHuang) · [Contributors](CONTRIBUTORS.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ---
 
 <a id="中文"></a>
 
-## 图匣 · 整理、比较与标注图片
+## <img src="docs/brand/fignest-icon.png" width="42" alt="图匣图标" align="absmiddle"> 图匣 · FigNest
 
-[English](#english) · [简体中文](#中文) · [使用指南](docs/USER_GUIDE.md#中文) · [4.5 更新说明](docs/releases/v4.5.0.md#中文) · [下载](https://github.com/QiushanHuang/FigNest/releases)
+[![English](docs/badges/english.svg)](#english) [![简体中文](docs/badges/chinese-active.svg)](#中文) [![4.6.0 发行版](docs/badges/release-zh.svg)](https://github.com/QiushanHuang/FigNest/releases/tag/v4.6.0) [![使用指南](docs/badges/guide-zh.svg)](docs/USER_GUIDE.md#中文) [![更新说明](docs/badges/changes-zh.svg)](docs/releases/v4.6.0.md#中文) [![体验示例](docs/badges/demo-zh.svg)](#demo-zh)
 
-<img src="docs/brand/fignest-icon.png" width="88" alt="图匣 FigNest">
+**跨项目挑图、并排标出差异，再把整组图分享为一个能离线打开的 HTML 文件。**
 
-**用图匣跨项目选图、并排对照、标出差异，再把整组图导出为一个离线 HTML 文件。**
+同一张图可以同时放进论文插图和组会汇报两个虚拟文件夹，源文件留在原处。勾选 2–4 张图片，用联动视图放大同一处细节。备注、标签和标注都保存在图库中。
 
-同一张图可以同时放进论文插图和组会汇报两个文件夹，源文件留在原处。用备注记下选图理由。下次有了新结果，把两版图并排放大，就能接着看上次关注的细节。
+![中文双图比较界面，左右两图联动显示，参考线对齐到相同像素位置，左侧用矩形标出关注区域](docs/images/comparison-4.6-zh.png)
 
-![两张合成曲线图联动查看，参考线位于横向 400 像素处，左图用矩形标出关注区域](docs/images/comparison-4.5.png)
+### 下载 4.6.0
 
-*界面使用简体中文。截图中的图表来自仓库自带的合成示例。*
+[![下载 Mac DMG](docs/badges/dmg.svg)](https://github.com/QiushanHuang/FigNest/releases/download/v4.6.0/FigNest-v4.6.0-macOS-arm64.dmg) [![下载 Mac ZIP](docs/badges/zip.svg)](https://github.com/QiushanHuang/FigNest/releases/download/v4.6.0/FigNest-v4.6.0-macOS-arm64.zip) [![下载源码包](docs/badges/source-zh.svg)](https://github.com/QiushanHuang/FigNest/releases/download/v4.6.0/FigNest-v4.6.0-source.zip) [![下载技能包](docs/badges/skill-zh.svg)](https://github.com/QiushanHuang/FigNest/releases/download/v4.6.0/FigNest-v4.6.0-skill.zip) [![SHA-256 校验值](docs/badges/hash-zh.svg)](https://github.com/QiushanHuang/FigNest/releases/download/v4.6.0/SHA256SUMS.txt)
 
-### 选择使用方式
+**Mac 应用** · Apple Silicon · macOS 27 或更高版本 · 自带运行环境。打开 DMG，把图匣拖入“应用程序”目录，或解压 Mac ZIP。应用采用本地签名，尚未经过 Apple 公证。
 
-| 你想做什么 | 从这里开始 |
-| --- | --- |
-| 安装已发布的 Mac 应用 | [下载 4.4.0](https://github.com/QiushanHuang/FigNest/releases/tag/v4.4.0)。适用于 Apple Silicon 和 macOS 27+，DMG 与 ZIP 自带运行环境。应用采用本地临时签名，尚未经过 Apple 公证。 |
-| 体验 4.5.0 源码预览版 | 在 macOS 或 Linux 上用 Python 3.10+ 和现代浏览器运行下方示例。网页版只依赖 Python 标准库。 |
-| 单独构建 Mac 预览应用 | 参阅[预览版构建方法](CONTRIBUTING.md)。预览应用默认使用独立图库。 |
-| 打开别人分享的图库 | 直接用浏览器打开导出的 HTML 文件，离线可用，无需安装图匣或 Python。 |
+**网页版** · macOS 或 Linux · Python 3.10+ 和现代浏览器。解压源码包，在顶层目录运行 `python3 scripts/library.py launch`。可选的技能包内含 `image-collection-viewer` 文件夹，可供支持该格式的助手使用。
 
-**已有图库需要升级？** 先保存编辑、完成文件传输并关闭实时窗口。按[备份与更新说明](docs/USER_GUIDE.md#backup-zh)停止旧服务，完整备份数据目录后再切换版本。
+**从旧版升级？** 请先保存编辑、等传输完成、关闭实时窗口，停止对应图库服务并完整备份数据目录，再替换应用。[备份与更新步骤](docs/USER_GUIDE.md#backup-zh)
+
+### 随时切换语言，保留观察位置
+
+点击主窗口或预览窗口的**地球图标**，也可以打开**设置 → 显示 → 界面语言**，选择**简体中文**、**English** 或**跟随系统**。Mac 菜单与窗口标题同步切换，文件名、自定义标签和备注保留原文。
+
+- **第一次打开**，新建的数据目录跟随系统或浏览器语言。旧图库沿用中文，直到你主动切换。
+- **比较过程中**，切换语言会保留当前图、倍率、选择、未保存的标注和文字草稿。
+- **分享以后**，读者可在新导出的离线快照中独立切换语言。你的图库偏好和过去导出的 HTML 文件都不会改变。
+
+![中文工作区显示图库目录、智能文件夹、所选图片和原文备注](docs/images/workspace-4.6-zh.png)
+
+<a id="demo-zh"></a>
 
 ### 用 12 张示例图体验一次比较
 
-在仓库根目录运行以下命令。示例图、图库和离线快照都会写入新建的临时目录。
+在源码目录打开终端，运行以下命令。示例会在独立临时目录生成合成曲线图和图库。
 
 ```sh
 demo_dir="$(mktemp -d)"
@@ -121,47 +121,33 @@ python3 scripts/library.py --data "$demo_dir/library" launch
 ```
 
 1. 打开 **Materials review**，勾选 **Relaxation profile · 01** 和 **Response comparison · 01**。
-2. 点击底部的**并排比较**，勾选**联动视图**，放大任意一张图。
-3. 点击**单独查看**，再点**返回比较**。原来的倍率、观察位置和当前操作图都会恢复。
-4. 展开**标注工具**，框出关注区域，用 **⌘S** 或 **Ctrl+S** 保存。在主窗口点**导出**，生成新的只读快照。
+2. 点击**并排比较**，勾选**联动视图**。放大图片后点**单独查看**，再点**返回比较**。
+3. 展开**标注工具**，加一条参考线或画一个矩形，用 **⌘S** 或 **Ctrl+S** 保存。
+4. 在主窗口点击**导出**。用浏览器打开新生成的 HTML，即可离线查看已保存的标注。
 
-关闭演示窗口后，在同一个终端里停止示例服务。
+关闭演示窗口后，在同一个终端停止示例服务。
 
 ```sh
 python3 scripts/library.py --data "$demo_dir/library" stop
 ```
 
-### 4.5 有哪些变化
-
-![4.5 工作区显示选中图片的来源、备注、标签和所属文件夹](docs/images/workspace-4.5.png)
-
-- **回到刚才的位置。** 后退、前进会恢复筛选、页码和滚动位置。可以按完整标签筛选，也可以找出缺少某个参数的素材。
-- **跨图库挑图。** 单选时底部栏提供预览，选中 2–4 张图片可以并排比较，更多素材或混合文件则可逐项查看。
-- **看清正在编辑的图。** 多图共用一条标注工具栏，画布保持对齐。每张图独立保存标注和编辑状态。
-- **离线对照。** 新导出的图库快照支持跨组、跨页选择两张图片联动比较。以前导出的文件保持原样。
-
-点选时复用现有卡片，平移时复用已绘制的标注。在 Mac 上首次浏览大位图时，生成缩略图可能增加等待时间。详见[性能实测与取舍](docs/releases/v4.5.0.md#性能实测)。
-
-### 使用自己的文件
-
-运行 `python3 scripts/library.py launch` 打开日常图库。点击**导入**添加文件或文件夹，可保留目录层级、添加标签并保存重复导入规则。[自动化指南](docs/automation.md)介绍如何按图库 ID 刷新与导出。
+### 常用快捷键
 
 | 操作 | 快捷键 |
 | --- | --- |
-| 在当前范围搜索 | ⌘K / ⌘F |
-| 在结果中移动 | 方向键、Home / End、Page Up / Page Down |
-| 连续多选或全选筛选结果 | Shift + 选择、⌘A |
-| 预览或比较已选图片 | 空格 / Enter、⌘Enter |
-| 平移、框选放大、像素测距 | V / Z / R |
-| 保存标注、撤销编辑 | ⌘S / ⌘Z |
+| 搜索当前范围 | ⌘K 或 ⌘F |
+| 后退或前进并恢复筛选 | ⌘[ 或 ⌘] |
+| 在结果中移动和跨页浏览 | 方向键、Home、End、Page Up、Page Down |
+| 连续多选或全选当前结果 | Shift + 选择、⌘A |
+| 预览或比较所选图片 | 空格或 Enter、⌘Enter |
+| 平移、框选放大、像素测距 | V、Z、R |
+| 保存标注、撤销编辑 | ⌘S、⌘Z |
 | 打开 Mac 设置 | ⌘, |
 
-**导入上限。** 浏览器每批最多导入 5,000 项、合计 256 MiB，单文件最大 20 MiB。备注附件每个最大 2 GiB。
+**图库与隐私。** 常规应用和网页版默认使用 `~/Pictures/ImageCollectionViewer`。完整备份需复制整个目录，包含 SQLite 数据库和托管文件。离线 HTML 包含原文件内容、备注和已保存的标注，备注附件仅列出文件名。分享前请核对范围。
 
-**存储与分享。** 日常图库把托管副本和 SQLite 数据库放在 `~/Pictures/ImageCollectionViewer`。完整备份需要复制整个目录。虚拟文件夹和标注不会改写原文件。离线 HTML 包含原文件内容、备注和已保存的标注，备注附件只列出文件名。分享前请核对导出范围。
+**导入上限。** 网页主图库每批最多 5,000 项、合计 256 MiB，单文件最大 20 MiB。每个备注附件最大 2 GiB。
 
-[使用指南](docs/USER_GUIDE.md#中文) · [导入规则](references/configuration.md) · [自动化](docs/automation.md) · [更新记录](CHANGELOG.md) · [构建与测试](CONTRIBUTING.md)
+[![自动化接口](docs/badges/api-zh.svg)](docs/automation.md) [![构建与测试](docs/badges/build-zh.svg)](CONTRIBUTING.md) [![验收记录](docs/badges/validate-zh.svg)](docs/validation.md#release-46) [![版本记录](docs/badges/history-zh.svg)](CHANGELOG.md) [![GitHub Actions](docs/badges/ci.svg)](https://github.com/QiushanHuang/FigNest/actions/workflows/ci.yml)
 
----
-
-[Qiushan · @QiushanHuang](https://github.com/QiushanHuang) · [Contributors / 贡献者](CONTRIBUTORS.md) · [Third-party notices / 第三方声明](THIRD_PARTY_NOTICES.md)
+[作者 · @QiushanHuang](https://github.com/QiushanHuang) · [贡献者](CONTRIBUTORS.md) · [第三方声明](THIRD_PARTY_NOTICES.md)

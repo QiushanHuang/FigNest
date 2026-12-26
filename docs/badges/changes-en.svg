@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="115" height="32" viewBox="0 0 115 32" role="img" aria-label="What’s new">
+  <title>What’s new</title>
+  <rect y="2" width="115" height="28" rx="6" fill="#235F99"/>
+  <path transform="translate(9 8) scale(.67)" d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h4" fill="none" stroke="white" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="69" y="20.5" text-anchor="middle" fill="white" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,PingFang SC,Microsoft YaHei,sans-serif" font-size="13" font-weight="550">What’s new</text>
+</svg>

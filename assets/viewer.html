@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>图片分类看图器</title>
+<title>FigNest</title>
 <style>
 :root {
   color-scheme: light;
@@ -41,6 +41,16 @@ button.primary:not(:disabled):hover { background:var(--blue); filter:brightness(
 .top { background:var(--panel); border-bottom:1px solid var(--line); padding:16px max(24px,calc((100% - 1560px)/2)); display:flex; justify-content:space-between; align-items:center; gap:16px }
 .top-actions,.toolbar,.search-row,.card-actions,.modal-toolbar,.viewer-actions,.viewer-name,.selection-actions { display:flex; align-items:center; gap:8px }
 .top-actions { flex-shrink:0; font-size:13px }
+.language-picker { position:relative; display:flex; align-items:center; max-width:160px }
+.language-picker svg { position:absolute; left:10px; width:16px; height:16px; color:var(--muted); pointer-events:none }
+#language { font:inherit; font-weight:500; padding-left:33px }
+#viewer-language,#help-language { color:var(--blue); font-weight:550 }
+.help-header { display:flex; align-items:center; justify-content:space-between; gap:10px }
+.help-header button { flex:none }
+.viewer-actions summary { min-width:0 }
+#viewer-language { min-width:42px }
+#page-number { font-variant-numeric:tabular-nums }
+html[lang=en] .search-row { flex-basis:402px }
 .top-title { min-width:0 }
 .top-title:not(.expanded) h1,.top-title:not(.expanded) .description { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
 #full-title { font-size:12px; border:none; padding:4px 2px; min-height:28px; color:var(--blue) }
@@ -176,7 +186,8 @@ body:has(dialog[open]) { overflow:hidden }
   .shell { padding:12px }
   .top { flex-wrap:wrap; align-items:flex-start; gap:8px; padding:12px }
   .top h1 { font-size:18px }
-  .top-actions { gap:6px }
+  .top-actions { gap:6px; max-width:100%; flex-wrap:wrap }
+  #language { max-width:138px; padding-right:7px }
   .top-actions button,.search-row button,.modal-toolbar button,.selection-actions button { padding:6px 9px }
   .toolbar { gap:9px }
   .grid { gap:12px; margin-top:12px }
@@ -201,6 +212,29 @@ body:has(dialog[open]) { overflow:hidden }
   .paired .viewer-actions .caption { display:none }
   .paired .viewer-actions details[open] .details-body { top:47px; bottom:auto; max-height:calc(100% - 55px) }
 }
+@media (max-width:500px) {
+  .modal-toolbar h2 { position:absolute; overflow:hidden; clip-path:inset(50%); width:1px; height:1px; white-space:nowrap }
+  .modal-toolbar { justify-content:space-between }
+  #viewer .modal-toolbar button { padding-inline:6px }
+  html[lang=en] .viewer-actions,html[lang=en] .card-actions { gap:8px }
+  html[lang=en] .selection-actions { gap:5px }
+  html[lang=en] .selection-actions button { padding-inline:7px }
+  #viewer .modal-toolbar #close-viewer { min-width:38px; padding-inline:2px }
+  #close-viewer span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+  #close-viewer::after { content:'×'; font-size:20px; line-height:1 }
+}
+@media (max-width:365px) {
+  html[lang=en] .search-row { flex-wrap:wrap; gap:6px }
+  html[lang=en] .search-row .search-box { flex-basis:100% }
+  html[lang=en] .search-row:has(#reset[hidden]) .search-box { flex:1 }
+  html[lang=en] .top-actions { gap:5px }
+  #language { max-width:125px }
+  #viewer .modal-toolbar { gap:4px }
+  #viewer .modal-toolbar button, #viewer .viewer-link { font-size:12px }
+  #viewer .viewer-link { gap:4px }
+  #viewer .viewer-name,.viewer-actions { font-size:11px }
+  #viewer .viewer-name h3 { font-size:13px }
+}
 @media (max-width:560px) {
   /* Keep all read-only tools visible without squeezing the active image. */
   #viewer .image-view-controls { flex-wrap:wrap; gap:4px; padding:4px }
@@ -208,6 +242,8 @@ body:has(dialog[open]) { overflow:hidden }
   #viewer .image-view-controls button[data-tool=zoom] { flex-basis:22% }
   #viewer .image-view-controls output { flex-basis:17%; min-width:44px }
   #viewer .image-view-controls output+button~button { flex:1 1 calc(25% - 3px) }
+  html[lang=en] #viewer .image-view-controls output+button~button { flex-basis:calc(22% - 3px) }
+  html[lang=en] #viewer .image-view-controls output+button~button:last-child { flex-basis:calc(34% - 3px) }
 }
 @media (max-width:680px) and (max-height:640px) {
   #viewer[open] { gap:4px; padding:5px }
@@ -235,29 +271,40 @@ body:has(dialog[open]) { overflow:hidden }
 <header class="top">
   <div class="top-title" id="top-title"><h1 id="title"></h1><p id="description" class="description"></p>
     <button id="full-title" aria-expanded="false" aria-controls="title description" hidden>展开完整信息</button></div>
-  <div class="top-actions"><button id="help-button">使用说明</button><button id="theme" aria-label="切换深浅主题" aria-pressed="false">深色</button></div>
+  <div class="top-actions">
+    <label class="language-picker" title="界面语言" data-en-title="Interface language">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2C6 7 6 17 12 22c6-5 6-15 0-20z"/></svg>
+      <select id="language" aria-label="界面语言" data-en-aria="Interface language">
+        <option value="system" data-en="System">跟随系统</option>
+        <option value="zh-CN" lang="zh-CN" translate="no">简体中文</option>
+        <option value="en" lang="en" translate="no">English</option>
+      </select>
+    </label>
+    <button id="help-button" data-en="Help">使用说明</button>
+    <button id="theme" aria-label="切换深浅主题" data-en-aria="Switch color theme" aria-pressed="false">深色</button>
+  </div>
 </header>
 <div class="shell" id="shell">
   <aside id="sidebar">
-    <h2>组别</h2>
-    <input type="search" id="group-search" aria-label="查找组别" placeholder="查找组别" hidden>
-    <nav id="groups" aria-label="素材组别"></nav>
+    <h2 data-en="Groups">组别</h2>
+    <input type="search" id="group-search" aria-label="查找组别" data-en-aria="Find groups" placeholder="查找组别" data-en-placeholder="Find groups" hidden>
+    <nav id="groups" aria-label="素材组别" data-en-aria="Asset groups"></nav>
   </aside>
   <main>
-    <section class="controls" aria-label="筛选与搜索">
+    <section class="controls" aria-label="筛选与搜索" data-en-aria="Filters and search">
       <div class="toolbar">
         <div class="heading">
           <h2 id="group-title">全部素材</h2>
-          <select id="group-picker" aria-label="选择组别" hidden></select>
+          <select id="group-picker" aria-label="选择组别" data-en-aria="Choose group" hidden></select>
           <span id="count" role="status"></span>
         </div>
         <div class="search-row" id="search-row">
           <label class="search-box">
             <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" aria-hidden="true"><circle cx="8.4" cy="8.4" r="5.9"/><path d="m13 13 4.7 4.7"/></svg>
-            <input id="search" type="search" aria-label="搜索素材" placeholder="搜索标题、文件名、标签和备注" aria-keyshortcuts="Control+k Meta+k">
+            <input id="search" type="search" aria-label="搜索素材" data-en-aria="Search assets" placeholder="搜索标题、文件名、标签和备注" data-en-placeholder="Search titles, tags and notes" aria-keyshortcuts="Control+k Meta+k">
           </label>
           <button id="filter-toggle" aria-expanded="false" aria-controls="filters" hidden>筛选</button>
-          <button id="reset" hidden>重置</button>
+          <button id="reset" data-en="Reset" hidden>重置</button>
         </div>
       </div>
       <p id="group-detail" class="group-detail"></p>
@@ -265,69 +312,167 @@ body:has(dialog[open]) { overflow:hidden }
       <div class="chips" id="active-filters"></div>
     </section>
     <div id="grid" class="grid"></div>
-    <nav class="pagination" aria-label="翻页" hidden>
-      <button id="prev">上一页</button>
-      <label id="page"><input id="page-number" aria-label="页码" inputmode="numeric" type="number" min="1" value="1"> / <span id="page-total"></span></label>
-      <button id="next">下一页</button>
+    <nav class="pagination" aria-label="翻页" data-en-aria="Pagination" hidden>
+      <button id="prev" data-en="Previous">上一页</button>
+      <label id="page"><input id="page-number" aria-label="页码" data-en-aria="Page number" inputmode="numeric" type="number" min="1" value="1"> / <span id="page-total"></span></label>
+      <button id="next" data-en="Next">下一页</button>
     </nav>
     <footer id="footer"></footer>
   </main>
 </div>
-<div class="selection" id="selection" role="region" aria-label="已选图片" hidden>
+<div class="selection" id="selection" role="region" aria-label="已选图片" data-en-aria="Selected images" hidden>
   <strong id="pick-count"></strong>
   <div id="picks"></div>
   <div class="selection-actions">
-    <button id="clear-selection">清空已选</button>
-    <button id="compare" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter" disabled>并排比较</button>
+    <button id="clear-selection" data-en="Clear">清空已选</button>
+    <button id="compare" data-en="Compare" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter" disabled>并排比较</button>
   </div>
 </div>
 <span id="selection-note" class="sr-only" role="status"></span>
 <dialog id="viewer" class="offline-viewer" aria-labelledby="viewer-title">
   <div class="modal-toolbar">
     <h2 id="viewer-title" tabindex="-1" autofocus>预览</h2>
-    <button id="viewer-prev" aria-label="上一项" title="上一项（←）">←</button>
+    <button id="viewer-prev" aria-label="上一项" data-en-aria="Previous item" title="上一项（←）" data-en-title="Previous item (←)">←</button>
     <span id="viewer-count" role="status"></span>
-    <button id="viewer-next" aria-label="下一项" title="下一项（→）">→</button>
-    <label id="link-label" class="viewer-link" hidden><input id="viewer-link" type="checkbox">联动视图</label>
+    <button id="viewer-next" aria-label="下一项" data-en-aria="Next item" title="下一项（→）" data-en-title="Next item (→)">→</button>
+    <label id="link-label" class="viewer-link" hidden><input id="viewer-link" type="checkbox"><span data-en="Link views">联动视图</span></label>
     <button id="original" aria-pressed="false">原始尺寸</button>
-    <button id="close-viewer" title="关闭（Esc）">关闭</button>
+    <button id="viewer-language" type="button"><span lang="en" translate="no">EN</span></button>
+    <button id="close-viewer" title="关闭（Esc）" data-en-title="Close (Esc)" aria-label="关闭" data-en-aria="Close"><span data-en="Close">关闭</span></button>
   </div>
   <div id="viewer-observe"></div>
   <div id="viewer-grid" class="viewer-grid"></div>
 </dialog>
 <dialog id="help" aria-labelledby="help-title">
-  <h2 id="help-title" tabindex="-1" autofocus>浏览离线快照</h2>
+  <div class="help-header">
+    <h2 id="help-title" tabindex="-1" autofocus data-en="Viewing a snapshot">浏览离线快照</h2>
+    <button id="help-language" type="button"><span lang="en" translate="no">EN</span></button>
+  </div>
   <ol>
-    <li>选择组别或搜索标题、路径、标签、备注和参数。空格分隔多个关键词，结果需同时符合。</li>
-    <li>点缩略图或标题预览。用 ← → 翻看筛选结果，按 Esc 返回当前位置。</li>
-    <li id="help-compare">勾选两张图片后点“并排比较”，也可按 ⌘ / Ctrl + Enter。换组或翻页会保留选择，点底部图片名称可移除。<span id="help-link">开启“联动视图”会同步相对位置和放大倍数，两图各自的像素坐标保持独立。</span></li>
-    <li>“详情”保留目录和完整说明。下载的是原始文件，打开不熟悉的文件前请确认来源。</li>
+    <li data-en="Choose a group or search titles, paths, tags, notes and fields. Separate words with spaces to match all of them.">选择组别或搜索标题、路径、标签、备注和参数。空格分隔多个关键词，结果需同时符合。</li>
+    <li data-en="Click a thumbnail or title to preview it. Press ← or → to browse the results, then Esc to return.">点缩略图或标题预览。用 ← → 翻看筛选结果，按 Esc 返回当前位置。</li>
+    <li id="help-compare"><span data-en="Select two images, then click Compare or press ⌘ / Ctrl + Enter. Your selection stays across groups and pages. Click a name in the bottom bar to remove it.">勾选两张图片后点“并排比较”，也可按 ⌘ / Ctrl + Enter。换组或翻页会保留选择，点底部图片名称可移除。</span> <span id="help-link" data-en="Link views synchronizes the relative center and zoom. Each image keeps its own pixel coordinates.">开启“联动视图”会同步相对位置和放大倍数，两图各自的像素坐标保持独立。</span></li>
+    <li data-en="Details shows the source path and full notes. Downloads contain the original file. Verify the source before opening unfamiliar files.">“详情”保留目录和完整说明。下载的是原始文件，打开不熟悉的文件前请确认来源。</li>
   </ol>
-  <p>这份快照可离线查看。筛选和比较只改变当前显示，更新内容需重新导出。</p>
-  <button id="close-help" class="primary">知道了</button>
+  <p data-en="You can view this file offline. Language, filters and comparisons affect only the current view. Export a new snapshot to update its contents.">此文件可离线查看。语言、筛选和比较只改变当前显示，更新内容需重新导出。</p>
+  <button id="close-help" data-en="Done" class="primary">知道了</button>
 </dialog>
+<!-- FIGNEST_I18N -->
 <!-- IMAGE_TOOLS -->
 <script type="application/json" id="catalog"><!-- CATALOG_JSON --></script>
 <script id="offline-model">
 'use strict';
 // Both the library exporter and gallery.py embed this model. A snapshot never changes.
-function createOfflineCatalog(data) {
+function createOfflineCatalog(data,getLanguage=()=>globalThis.FigNestI18n?.language || 'zh-CN') {
   const byId = new Map(data.images.map(row => [row.id,row]));
   const searchIndex = new Map();
   // Keep actual field names and values independent of system labels.
   const formatKey = Symbol('file format');
-  const definitions = [{key:formatKey,label:'文件格式'}, ...data.filters];
+  const definitions = [{key:formatKey}, ...data.filters];
   const collator = new Intl.Collator(undefined, {numeric:true});
   // Standalone gallery.py accepts only images and omits asset_kind.
   const isImage = row => !!row && (row.asset_kind ? row.asset_kind==='image' : /^(svg|png|jpe?g|webp|gif|bmp)$/i.test(row.format));
   const title = row => row.title?.trim() || row.filename;
+  // Only labels declared by the exporter are translatable. Keys, custom labels,
+  // original titles, notes, and folder/tag names remain untouched in both modes.
+  const meta = data.i18n || {};
+  const keys = meta.fields || {};
+  const fields = new Map(data.filters.map(f=>[f.key,f.label]));
+  const generatedGroups = new Map();
+  const authoredGroups = new Set();
+  for (const row of data.images) {
+    if (row.i18n?.ungrouped) generatedGroups.set(row.group,row.i18n.group_prefix||'');
+    else authoredGroups.add(row.group);
+  }
+  for (const name of authoredGroups) generatedGroups.delete(name);
+  const choose = (zh,en,language=getLanguage()) => language==='en' ? en : zh;
+  function group(name,language) {
+    return generatedGroups.has(name)
+      ? generatedGroups.get(name)+choose('未分组','Ungrouped',language)
+      : name;
+  }
+  function root(row,language) {
+    return row.i18n?.browser_root ? choose('页面导入','Browser import',language) : row.root_label;
+  }
+  function systemLabel(zh,en) {
+    const base=choose(zh,en);
+    let label=base;
+    // Keep both the system entry and a user field with the same visible name
+    // identifiable, even when their names only coincide after translation.
+    while (authoredLabels.has(label)) label+=' (FigNest)';
+    return label;
+  }
+  const generatedKeys=new Set(Object.values(keys));
+  const authoredLabels=new Set([...fields].filter(([k])=>!generatedKeys.has(k)).map(([k,v])=>v||k));
+  function field(key) {
+    if (key===formatKey) return systemLabel('文件格式','Format');
+    if (key===keys.favorite) return systemLabel('个人收藏','Favorite');
+    if (key===keys.hidden) return systemLabel('隐藏状态','Visibility');
+    if (key===keys.library) return systemLabel('图库','Library');
+    const label=fields.get(key);
+    if (label && (label!==key || meta.kind==='gallery')) return label;
+    return globalThis.FigNestI18n?.fieldLabel(key) ?? key;
+  }
+  function option(key,value,language) {
+    if (value == null || value==='') return choose('缺少此项','Missing value',language);
+    if (key===keys.favorite) {
+      if (value==='已收藏') return choose(value,'Favorite',language);
+      if (value==='未收藏') return choose(value,'Not a favorite',language);
+    }
+    if (key===keys.hidden) {
+      if (value==='已隐藏') return choose(value,'Hidden',language);
+      if (value==='可见') return choose(value,'Visible',language);
+    }
+    return value;
+  }
+  function tags(row,language) {
+    const local=row.i18n;
+    if (!Number.isInteger(local?.tag_count)) return row.tags;
+    const labels=row.tags.slice(0,local.tag_count);
+    if (local.group_favorite) labels.push(choose('★ 收藏组','★ Favorite group',language));
+    if (row.missing) labels.push(choose('来源缺失，保留副本','Source missing, copy retained',language));
+    return labels;
+  }
+  function caption(row,language) {
+    const local=row.i18n;
+    if (!local || !Object.hasOwn(local,'caption')) return row.caption;
+    const joiner=choose('、',', ',language);
+    return [
+      local.caption,
+      row.note && choose('个人备注：','Note: ',language)+row.note,
+      local.group_note && choose('组别备注：','Group note: ',language)+local.group_note,
+      local.note_attachments?.length && choose('备注附件（请在主图库打开）：','Note attachments (open in FigNest): ',language)+local.note_attachments.join(joiner),
+      local.group_attachments?.length && choose('组别附件（请在主图库打开）：','Group attachments (open in FigNest): ',language)+local.group_attachments.join(joiner)
+    ].filter(Boolean).join('\n');
+  }
+  const display = {
+    group,root,field,option,tags,caption,
+    title() {
+      if (meta.kind==='library') {
+        const scope=meta.title ?? choose('全部图库','All libraries');
+        return scope+choose(' · 离线快照',' · Offline snapshot');
+      }
+      return meta.default_title ? choose('图片分类看图器','Image gallery') : data.title;
+    },
+    description() {
+      if (meta.kind==='library') return choose(
+        '此快照保留导出时的图片、分类、收藏和备注。请在图匣中编辑原图库。',
+        'This snapshot includes the images, groups, favorites and notes at export. Open FigNest to edit the library.'
+      );
+      return meta.default_description ? choose(
+        '按目录浏览、筛选或并排比较。图表显示原始图片，图内数据不会重新计算。',
+        'Browse by folder, filter and compare original images. Figures retain their original values.'
+      ) : data.description;
+    }
+  };
   function labelsFor(items) {
     const titles = items.map(title);
     if (new Set(titles).size===items.length) return titles;
     // Same filename in two projects is common. Prefer the shortest distinguishing context.
     for (const key of ['group','root_label','relative_path']) {
-      if (new Set(items.map(row=>row[key])).size===items.length) {
-        return items.map((row,i)=>row[key]+' · '+titles[i]);
+      const names=items.map(row=>key==='group'?group(row.group):key==='root_label'?root(row):row[key]);
+      if (new Set(names).size===items.length) {
+        return names.map((name,i)=>name+' · '+titles[i]);
       }
     }
     return titles.map((name,i)=>(i+1)+' · '+name);
@@ -365,8 +510,22 @@ function createOfflineCatalog(data) {
   function searchable(row) {
     let text = searchIndex.get(row.id);
     if (text === undefined) {
-      text = [row.title,row.filename,row.relative_path,row.root_label,row.group,row.caption,
-              ...row.tags,...Object.values(row.fields)].join(' ').toLocaleLowerCase();
+      // Index generated terms in both languages. Relabeling a snapshot never
+      // invalidates the current result set or changes the page being read.
+      const parts = [row.title,row.filename,row.relative_path,row.root_label,row.group,row.caption,
+                     ...row.tags,...Object.values(row.fields)];
+      if (row.i18n?.ungrouped) parts.push('未分组 Ungrouped');
+      if (row.i18n?.browser_root) parts.push('页面导入 Browser import');
+      if (row.i18n?.group_favorite) parts.push('收藏组 Favorite group');
+      if (row.missing) parts.push('来源缺失 保留副本 Source missing copy retained');
+      if (row.note) parts.push('Note');
+      if (row.i18n?.group_note) parts.push('Group note',row.i18n.group_note);
+      if (row.i18n?.note_attachments?.length) parts.push('Note attachments');
+      if (row.i18n?.group_attachments?.length) parts.push('Group attachments');
+      for (const key of [keys.favorite,keys.hidden]) {
+        if (key && Object.hasOwn(row.fields,key)) parts.push(option(key,row.fields[key],'en'));
+      }
+      text=parts.join(' ').toLocaleLowerCase();
       searchIndex.set(row.id,text);
     }
     return text;
@@ -389,7 +548,7 @@ function createOfflineCatalog(data) {
     if (!checked) picks.delete(row.id);
     else if (canCompare && picks.size < 2 && isImage(byId.get(row.id))) picks.add(row.id);
   }
-  return {results,filterOptions,formatKey,isImage,title,labelsFor,select,canCompare,byId};
+  return {results,filterOptions,formatKey,isImage,title,labelsFor,select,canCompare,byId,display};
 }
 </script>
 <script>
@@ -408,31 +567,83 @@ const button = (label,action,cls) => {
 };
 const bytes = n => n >= 1048576 ? (n/1048576).toFixed(1)+' MiB' : n >= 1024 ? (n/1024).toFixed(1)+' KiB' : n+' B';
 const data = JSON.parse($('catalog').textContent);
+const language=globalThis.FigNestI18n;
+language.setLanguage(language.valid(data.language)?data.language:'system');
+const t=language.pair;
 const catalog = createOfflineCatalog(data);
+const display=catalog.display;
+
+// Bind only our own UI nodes. A language change leaves image elements,
+// expanded details, user text, filter values and active editors in place.
+const bindings=new WeakMap();
+function localize(node,update) {
+  node.dataset.offlineCopy='';
+  bindings.set(node,update);
+  update();
+  return node;
+}
+for (const node of document.querySelectorAll('[data-en],[data-en-aria],[data-en-title],[data-en-placeholder]')) {
+  const zh=node.hasAttribute('data-en') ? node.textContent : null;
+  const attrs=[];
+  for (const [name,key] of [['aria-label','enAria'],['title','enTitle'],['placeholder','enPlaceholder']]) {
+    if (node.dataset[key]) attrs.push([name,node.getAttribute(name),node.dataset[key]]);
+  }
+  localize(node,()=>{
+    if (zh!==null) node.textContent=t(zh,node.dataset.en);
+    for (const [name,original,english] of attrs) node.setAttribute(name,t(original,english));
+  });
+}
+function languageControls() {
+  $('language').value=language.preference;
+  for (const id of ['help-language','viewer-language']) {
+    const toggle=$(id);
+    const name=toggle.firstElementChild;
+    name.textContent=t('EN','中文');
+    name.lang=t('en','zh-CN');
+    toggle.title=t('切换到英文','Switch to Chinese');
+    toggle.setAttribute('aria-label',toggle.title);
+  }
+}
+$('language').onchange=e=>language.setLanguage(e.target.value);
+for (const id of ['help-language','viewer-language']) {
+  $(id).onclick=()=>language.setLanguage(t('en','zh-CN'));
+}
+languageControls();
 const state = {group:'', search:'', filters:new Map(), page:1, selected:new Set()};
 const groupEntries = Object.entries(data.by_group);
 const filterDefs = catalog.filterOptions();
-const fieldLabels = new Map(data.filters.map(f => [f.key,f.label]));
-const varyingFields = filterDefs.filter(f=>![catalog.formatKey,'个人收藏','隐藏状态','图库'].includes(f.key));
+const systemFields = new Set([catalog.formatKey,...Object.values(data.i18n?.fields||{})]);
+const varyingFields = filterDefs.filter(f=>!systemFields.has(f.key));
 const pageSize = 12;
 let rows = [], pageCount = 1;
 
-document.title = data.title;
-$('title').textContent = data.title;
-$('description').textContent = data.description;
 const titleToggle = $('full-title');
+function headingCopy() {
+  document.title = $('title').textContent = display.title();
+  $('description').textContent = display.description() || '';
+  const expanded=$('top-title').classList.contains('expanded');
+  titleToggle.textContent = expanded ? t('收起','Collapse') : t('展开完整信息','Show more');
+  const stamp=new Date(data.generated_at);
+  const date=Number.isNaN(stamp.getTime()) ? '' : ' · '+stamp.toLocaleString(language.language);
+  $('footer').textContent=t('离线快照','Offline snapshot')+date;
+}
+headingCopy();
 function checkTitle() {
   if (!$('top-title').classList.contains('expanded')) {
-    titleToggle.hidden = [$('title'),$('description')].every(n=>n.scrollHeight <= n.clientHeight+1);
+    const fits=[$('title'),$('description')].every(n=>n.scrollHeight <= n.clientHeight+1);
+    if (titleToggle.hidden!==fits) titleToggle.hidden=fits;
   }
 }
 titleToggle.onclick = () => {
   const expanded = $('top-title').classList.toggle('expanded');
   titleToggle.setAttribute('aria-expanded',String(expanded));
-  titleToggle.textContent = expanded ? '收起' : '展开完整信息';
+  headingCopy();
 };
-new ResizeObserver(checkTitle).observe($('top-title'));
-$('footer').textContent = '离线快照 · ' + new Date(data.generated_at).toLocaleString();
+// Showing the expansion button changes the block being observed. Defer
+// that change to the next frame to keep WebKit out of a resize loop.
+new ResizeObserver(()=>requestAnimationFrame(checkTitle)).observe($('top-title'));
+checkTitle();
+
 $('help-compare').hidden = !catalog.canCompare;
 $('help-link').hidden = !globalThis.FigNestImageTools;
 $('search-row').hidden = data.images.length < 2;
@@ -440,7 +651,7 @@ $('filter-toggle').hidden = !filterDefs.length;
 $('grid').classList.toggle('single',data.images.length === 1);
 function theme(dark) {
   document.body.classList.toggle('dark',dark);
-  $('theme').textContent = dark ? '浅色' : '深色';
+  $('theme').textContent = dark ? t('浅色','Light') : t('深色','Dark');
   $('theme').setAttribute('aria-pressed',String(dark));
 }
 theme(matchMedia('(prefers-color-scheme: dark)').matches);
@@ -452,6 +663,8 @@ $('close-help').onclick = () => $('help').close();
 const compact = matchMedia('(max-width:870px)');
 const groupButtons = new Map();
 const groupChunk = 48;
+let groupLimit=groupChunk;
+const allAssets=()=>t('全部素材','All assets');
 function groupDetails(name) {
   const entry = Object.hasOwn(data.groups,name) ? data.groups[name] : '';
   return typeof entry === 'string' ? entry : entry.description || '';
@@ -463,8 +676,10 @@ function activateGroup(name,on) {
   b.setAttribute('aria-pressed',String(on));
 }
 function renderGroups(limit=groupChunk) {
+  groupLimit=limit;
   const nav = $('groups'), query = $('group-search').value.trim().toLocaleLowerCase();
-  const choices = query ? groupEntries.filter(([name]) => name.toLocaleLowerCase().includes(query)) : groupEntries;
+  const choices = query ? groupEntries.filter(([name]) =>
+    (name+' '+display.group(name,'en')).toLocaleLowerCase().includes(query)) : groupEntries;
   const fragment = document.createDocumentFragment();
   groupButtons.clear();
   const visible = choices.slice(0,limit);
@@ -472,7 +687,7 @@ function renderGroups(limit=groupChunk) {
     visible.unshift([state.group,data.by_group[state.group]]);
   }
   for (const [name,count] of [['',data.count],...visible]) {
-    const label = name || '全部素材';
+    const label = name ? display.group(name) : allAssets();
     const b = button('',() => {
       changeGroup(name);
       if ($('shell').getBoundingClientRect().top<0) $('shell').scrollIntoView({block:'start'});
@@ -484,13 +699,13 @@ function renderGroups(limit=groupChunk) {
     fragment.append(b);
   }
   if (choices.length > limit) {
-    const more = button('更多组别',() => {
+    const more = button(t('更多组别','More groups'),() => {
       renderGroups(limit+groupChunk);
       groupButtons.get(choices[limit][0]).focus();
     });
     more.id = 'more-groups';
     fragment.append(more);
-  } else if (!choices.length) fragment.append(el('p','未找到组别','muted'));
+  } else if (!choices.length) fragment.append(el('p',t('未找到组别','No matching groups'),'muted'));
   nav.replaceChildren(fragment);
 }
 function arrangeGroups() {
@@ -505,13 +720,13 @@ function arrangeGroups() {
     $('groups').replaceChildren();
     groupButtons.clear();
     const choices = document.createDocumentFragment();
-    choices.append(new Option('全部素材',''));
-    for (const [name,count] of groupEntries) choices.append(new Option(name+' · '+count,name));
+    choices.append(new Option(allAssets(),''));
+    for (const [name,count] of groupEntries) choices.append(new Option(display.group(name)+' · '+count,name));
     $('group-picker').replaceChildren(choices);
     $('group-picker').value = state.group;
   } else if (sidebar) {
     $('group-picker').replaceChildren();
-    renderGroups();
+    renderGroups(groupLimit);
   }
 }
 function changeGroup(name) {
@@ -519,11 +734,15 @@ function changeGroup(name) {
   state.group = name;
   activateGroup(name,true);
   $('group-picker').value = name;
-  const title = name || (groupEntries.length===1 ? groupEntries[0][0] : '');
-  $('group-title').textContent = title && title!=='未分组' ? title : (name || '全部素材');
-  $('group-detail').textContent = groupDetails(title);
-  $('search').title = '在'+(name||'全部素材')+'中搜索（⌘ / Ctrl + K）';
+  groupCopy();
   updateResults();
+}
+function groupCopy() {
+  const name=state.group;
+  const title = name || (groupEntries.length===1 ? groupEntries[0][0] : '');
+  $('group-title').textContent = title ? display.group(title) : allAssets();
+  $('group-detail').textContent = groupDetails(title);
+  $('search').title = t('在{group}中搜索（⌘ / Ctrl + K）','Search in {group} (⌘ / Ctrl + K)',{group:display.group(name)||allAssets()});
 }
 compact.addEventListener('change',arrangeGroups);
 $('group-picker').onchange = e => changeGroup(e.target.value);
@@ -542,31 +761,36 @@ function chip(label,action,hint) {
 function updateChips() {
   const count = state.filters.size;
   const toggle = $('filter-toggle');
-  toggle.textContent = count ? '筛选 · '+count : '筛选';
+  toggle.textContent = t('筛选','Filters')+(count?' · '+count:'');
   toggle.classList.toggle('active',count>0);
   const chips = [];
-  for (const {key,label} of filterDefs) {
+  for (const {key} of filterDefs) {
     if (!state.filters.has(key)) continue;
-    const text = label+' · '+(state.filters.get(key) ?? '缺少此项');
+    const text = display.field(key)+' · '+display.option(key,state.filters.get(key));
     chips.push(chip(text,() => {
       const select = filterSelects.get(key);
       select.value = '';
       select.onchange();
       ($('filters').hidden ? toggle : select).focus();
-    },'移除筛选 '+text));
+    },t('移除筛选 {text}','Remove filter {text}',{text})));
   }
   $('active-filters').replaceChildren(...chips);
 }
 $('filter-toggle').onclick = () => {
   if (!filterSelects.size) {
-    for (const {key,label,values} of filterDefs) {
-      const field = el('label',label), select = el('select');
+    for (const {key,values} of filterDefs) {
+      const field = el('label'), label=el('span'), select = el('select');
       if (key !== catalog.formatKey) select.dataset.key = key;
-      select.setAttribute('aria-label',label);
-      const options = document.createDocumentFragment();
-      options.append(new Option('全部',''));
-      for (const [i,v] of values.entries()) options.append(new Option(v ?? '缺少此项',String(i)));
-      select.append(options);
+      localize(field,()=>{
+        const text=display.field(key);
+        label.textContent=text;
+        select.setAttribute('aria-label',text);
+        const options = document.createDocumentFragment();
+        options.append(new Option(t('全部','All'),''));
+        for (const [i,v] of values.entries()) options.append(new Option(display.option(key,v),String(i)));
+        select.replaceChildren(options);
+        if (state.filters.has(key)) select.value=String(values.indexOf(state.filters.get(key)));
+      });
       select.onchange = () => {
         if (select.value) state.filters.set(key,values[Number(select.value)]);
         else state.filters.delete(key);
@@ -574,7 +798,7 @@ $('filter-toggle').onclick = () => {
         updateResults();
       };
       filterSelects.set(key,select);
-      field.append(select);
+      field.append(label,select);
       $('filters').append(field);
     }
   }
@@ -601,11 +825,13 @@ $('search').oninput = e => { if (!e.isComposing) search(); };
 $('search').addEventListener('compositionend',search);
 
 function download(row) {
-  const a = el('a','下载原文件');
+  const a = el('a');
   a.href = data.assets[row.id];
   a.download = row.download_name;
-  a.setAttribute('aria-label','下载原文件 '+row.filename);
-  return a;
+  return localize(a,()=>{
+    a.textContent=t('下载原文件','Download');
+    a.setAttribute('aria-label',t('下载原文件 {name}','Download original {name}',{name:row.filename}));
+  });
 }
 function media(row,preview=false) {
   if (!catalog.isImage(row)) {
@@ -619,27 +845,39 @@ function media(row,preview=false) {
   image.alt = catalog.title(row);
   image.onerror = () => {
     image.classList.add('image-error');
-    image.alt = '无法解码：'+row.filename;
+    localize(image,()=>image.alt=t('无法解码：{name}','Cannot decode {name}',{name:row.filename}));
   };
   image.src = data.assets[row.id];
   return image;
 }
+function captionNode(row) {
+  const node=el('p',undefined,'caption');
+  return localize(node,()=>node.textContent=display.caption(row));
+}
 function details(row) {
-  const disclosure = el('details'), summary = el('summary','详情');
-  summary.title = '来源、参数和完整备注';
-  summary.setAttribute('aria-label',catalog.title(row)+' 的详情');
+  const disclosure = el('details'), summary = el('summary');
+  localize(summary,()=>{
+    summary.textContent=t('详情','Details');
+    summary.title=t('来源、参数和完整备注','Source, fields and full notes');
+    summary.setAttribute('aria-label',t('{name} 的详情','Details for {name}',{name:catalog.title(row)}));
+  });
   disclosure.append(summary);
   disclosure.ontoggle = () => {
     if (!disclosure.open || disclosure.childElementCount>1) return;
     const body = el('div',undefined,'details-body');
     body.tabIndex = 0;
-    body.append(el('p',catalog.title(row)),el('code',row.root_label+' / '+row.relative_path),
-      el('p',row.group+' · '+bytes(row.bytes)+' · '+row.filename));
-    if (row.caption) body.append(el('p',row.caption));
-    if (row.tags.length) body.append(el('p',row.tags.join(' · ')));
-    for (const [key,v] of Object.entries(row.fields)) {
-      body.append(el('p',(fieldLabels.get(key)||key)+' · '+v));
-    }
+    localize(body,()=>{
+      const content=document.createDocumentFragment();
+      content.append(el('p',catalog.title(row)),el('code',display.root(row)+' / '+row.relative_path),
+        el('p',display.group(row.group)+' · '+bytes(row.bytes)+' · '+row.filename));
+      const note=display.caption(row), tags=display.tags(row);
+      if (note) content.append(el('p',note));
+      if (tags.length) content.append(el('p',tags.join(' · ')));
+      for (const [key,v] of Object.entries(row.fields)) {
+        content.append(el('p',display.field(key)+' · '+display.option(key,v)));
+      }
+      body.replaceChildren(content);
+    });
     disclosure.append(body);
   };
   return disclosure;
@@ -651,38 +889,41 @@ function makeCard(row) {
   const isImage = catalog.isImage(row);
   card.dataset.id = row.id;
   thumb.classList.toggle('file',!isImage);
-  thumb.setAttribute('aria-label',(isImage?'放大 ':'查看文件信息 ')+catalog.title(row));
   thumb.append(media(row));
   thumb.onkeydown = e => navigateGrid(e,row);
   title.title = catalog.title(row);
   const body = el('div',undefined,'card-body'), heading = el('h3');
   heading.append(title);
-  body.append(heading);
+  const info = el('div',undefined,'meta'), list = el('div',undefined,'tags');
+  body.append(heading,info,list);
   const marks = row.markup?.shapes?.length;
-  const meta = [row.group,row.format,bytes(row.bytes),marks ? marks+' 个标注' : ''].filter(Boolean).join(' · ');
-  const info = el('div',meta,'meta');
-  info.title = meta;
-  body.append(info);
-  const fields = varyingFields.filter(f => Object.hasOwn(row.fields,f.key) && row.fields[f.key]!=='')
-    .map(f => f.label+' · '+row.fields[f.key]);
-  const tags = [row.hidden?'已隐藏':'',row.favorite?'已收藏':'',...fields,...row.tags].filter(Boolean);
-  if (tags.length) {
-    const list = el('div',undefined,'tags');
-    for (const tag of tags.slice(0,3)) list.append(el('span',tag,'tag'));
-    list.title = tags.join(' · ');
-    body.append(list);
-  }
-  if (row.caption) body.append(el('p',row.caption,'caption'));
+  const fields = varyingFields.filter(f => Object.hasOwn(row.fields,f.key) && row.fields[f.key]!=='');
+  localize(card,()=>{
+    const name=catalog.title(row);
+    thumb.setAttribute('aria-label',isImage ? t('放大 {name}','Preview {name}',{name}) :
+      t('查看文件信息 {name}','View file details for {name}',{name}));
+    const count=marks ? t('{n} 个标注',marks===1?'{n} annotation':'{n} annotations',{n:marks}) : '';
+    info.title=info.textContent=[display.group(row.group),row.format,bytes(row.bytes),count].filter(Boolean).join(' · ');
+    const labels=fields.map(f=>display.field(f.key)+' · '+display.option(f.key,row.fields[f.key]));
+    const tags=[row.hidden?t('已隐藏','Hidden'):'',row.favorite?t('已收藏','Favorite'):'',...labels,...display.tags(row)].filter(Boolean);
+    list.hidden=!tags.length;
+    list.replaceChildren(...tags.slice(0,3).map(tag=>el('span',tag,'tag')));
+    list.title=tags.join(' · ');
+  });
+  if (row.caption) body.append(captionNode(row));
   const actions = el('div',undefined,'card-actions');
   if (catalog.canCompare && isImage) {
-    const label = el('label'), check = el('input');
+    const label = el('label'), check = el('input'), text=el('span');
     check.type = 'checkbox';
-    check.setAttribute('aria-label','选择 '+catalog.title(row)+' 进行比较');
     check.onchange = () => {
       catalog.select(state.selected,row,check.checked);
       updateSelection();
     };
-    label.append(check,document.createTextNode('加入比较'));
+    label.append(check,text);
+    localize(label,()=>{
+      check.setAttribute('aria-label',t('选择 {name} 进行比较','Select {name} for comparison',{name:catalog.title(row)}));
+      text.textContent=t('加入比较','Compare');
+    });
     actions.append(label);
   }
   actions.append(details(row),download(row));
@@ -692,12 +933,12 @@ function makeCard(row) {
 }
 function emptyResults() {
   const box = el('div',undefined,'empty');
-  box.append(el('h3',data.count?'没有符合条件的素材':'这份快照没有素材'));
-  if (state.group) box.append(button(state.search.trim()?'在全部组别中搜索':'查看全部组别',() => {
+  box.append(el('h3',data.count?t('没有符合条件的素材','No matching assets'):t('这份快照没有素材','This snapshot is empty')));
+  if (state.group) box.append(button(state.search.trim()?t('在全部组别中搜索','Search all groups'):t('查看全部组别','View all groups'),() => {
     changeGroup('');
     $('search').focus();
   }));
-  if (data.count) box.append(button('重置筛选',reset));
+  if (data.count) box.append(button(t('重置筛选','Reset filters'),reset));
   return box;
 }
 
@@ -732,10 +973,13 @@ function updateResults() {
   rows = catalog.results(state);
   state.page = 1;
   pageCount = Math.max(1,Math.ceil(rows.length/pageSize));
-  const count = rows.length===data.count ? String(data.count) : rows.length+' / '+data.count;
-  $('count').textContent = count+' 份素材';
+  countCopy();
   $('reset').hidden = !state.group && !state.search && !state.filters.size;
   paintPage();
+}
+function countCopy() {
+  const count = rows.length===data.count ? String(data.count) : rows.length+' / '+data.count;
+  $('count').textContent = count+t(' 份素材',data.count===1?' asset':' assets');
 }
 function focusResult(index) {
   const row = rows[index];
@@ -779,7 +1023,7 @@ function syncChecks() {
     card.classList.toggle('selected',selected);
     check.checked = selected;
     check.disabled = !selected && state.selected.size>=2;
-    check.parentElement.title = check.disabled ? '在底部移除一张已选图片后可继续选择' : '';
+    check.parentElement.title = check.disabled ? t('在底部移除一张已选图片后可继续选择','Remove a selection in the bottom bar to choose another image') : '';
   }
 }
 function focusVisibleCard() {
@@ -792,23 +1036,23 @@ function focusVisibleCard() {
   }
   $('search').focus({preventScroll:true});
 }
-function updateSelection() {
+function updateSelection(announce=true) {
   syncChecks();
   const n = state.selected.size;
   $('selection').hidden = n===0;
   document.body.classList.toggle('has-selection',n>0);
   $('compare').disabled = n!==2;
-  $('compare').title = n===2 ? '并排比较（⌘ / Ctrl + Enter）' : '再选一张图片即可比较';
-  $('pick-count').textContent = '已选 '+n+'/2';
+  $('compare').title = n===2 ? t('并排比较（⌘ / Ctrl + Enter）','Compare (⌘ / Ctrl + Enter)') : t('再选一张图片即可比较','Select another image to compare');
+  $('pick-count').textContent = t('已选 {n}/2','{n}/2 selected',{n});
   const chosen = [...state.selected].map(id=>catalog.byId.get(id));
   const names = catalog.labelsFor(chosen);
-  $('selection-note').textContent = n ? '已选 '+n+' 张图片，'+names.join('、') : '已取消选择';
+  $('selection-note').textContent = n ? t('已选 {n} 张图片，{titles}',n===1?'{n} image selected, {titles}':'{n} images selected, {titles}',{n,titles:names.join(t('、',', '))}) : announce?t('已取消选择','Selection cleared'):'';
   $('picks').replaceChildren(...chosen.map((row,i)=>chip(names[i],() => {
     catalog.select(state.selected,row,false);
     updateSelection();
     if ($('picks').firstElementChild) $('picks').firstElementChild.focus();
     else focusVisibleCard();
-  },'移除 '+names[i]+'（'+row.group+'）')));
+  },t('移除 {title}（{group}）','Remove {title} ({group})',{title:names[i],group:display.group(row.group)}))));
 }
 function clearSelection() {
   const active = $('selection').contains(document.activeElement);
@@ -824,13 +1068,14 @@ $('compare').onclick = () => {
 // The portable viewer is read-only. Only the library export includes the original-pixel editor.
 const viewer = $('viewer');
 const editors = [], sharedControls = new Map();
-let activeEditor, currentIndex=-1, openedIndex=-1, original=false;
+let activeEditor, currentIndex=-1, openedIndex=-1, original=false, previewItems=[];
 function releaseEditors() {
   for (const editor of editors) editor.dispose();
   editors.length = 0;
   sharedControls.clear();
   $('viewer-observe').replaceChildren();
   activeEditor = null;
+  previewItems=[];
   $('viewer-grid').replaceChildren();
 }
 function activateEditor(editor) {
@@ -846,12 +1091,14 @@ function linkView(editor,snapshot) {
   if (!$('viewer-link').checked || !snapshot || editor!==activeEditor) return;
   for (const other of editors) if (other!==editor) other.setViewSnapshot(snapshot);
 }
-function panelFor(row,paired,label) {
+function panelFor(row,paired,position) {
   const panel = el('section',undefined,'viewer-panel');
-  const header = el('div',undefined,'viewer-name'), title = el('h3',label);
-  title.title = label;
+  const header = el('div',undefined,'viewer-name'), title = el('h3');
+  localize(header,()=>title.title=title.textContent=catalog.labelsFor(previewItems)[position]);
+  const controlsLabel=()=>t('观察工具 · {name}','Viewing tools · {name}',{name:catalog.labelsFor(previewItems)[position]});
   if (paired && globalThis.FigNestImageTools) {
-    const badge = el('span','当前','panel-current');
+    const badge = el('span',undefined,'panel-current');
+    localize(badge,()=>badge.textContent=t('当前','Active'));
     badge.hidden = true;
     header.append(badge);
   }
@@ -861,12 +1108,12 @@ function panelFor(row,paired,label) {
   wrap.append(media(row,true));
   const actions = el('div',undefined,'viewer-actions');
   actions.append(details(row));
-  if (row.caption) actions.append(el('p',row.caption,'caption'));
+  if (row.caption) actions.append(captionNode(row));
   actions.append(download(row));
   panel.append(header,wrap,actions);
   if (catalog.isImage(row) && globalThis.FigNestImageTools) {
     const editor = FigNestImageTools.mount(wrap,row,{
-      readonly:true, activate:activateEditor, viewChanged:linkView
+      readonly:true, activate:activateEditor, viewChanged:linkView, controlsLabel
     });
     if (editor) {
       editors.push(editor);
@@ -874,7 +1121,7 @@ function panelFor(row,paired,label) {
       if (paired) {
         const controls = wrap.querySelector('.image-view-controls');
         controls.hidden = true;
-        controls.setAttribute('aria-label','观察工具 · '+label);
+        controls.setAttribute('aria-label',controlsLabel());
         sharedControls.set(editor,controls);
         $('viewer-observe').append(controls);
       }
@@ -885,14 +1132,14 @@ function panelFor(row,paired,label) {
 }
 function show(items) {
   releaseEditors();
+  previewItems=items;
   const paired = items.length===2;
   currentIndex = paired ? -1 : rows.indexOf(items[0]);
   if (!viewer.open) openedIndex = currentIndex;
-  $('viewer-title').textContent = paired ? '并排比较' : catalog.isImage(items[0]) ? '图片预览' : '文件信息';
+
   const grid = $('viewer-grid');
   grid.classList.toggle('paired',paired);
-  const labels = catalog.labelsFor(items);
-  grid.append(...items.map((row,i)=>panelFor(row,paired,labels[i])));
+  grid.append(...items.map((row,i)=>panelFor(row,paired,i)));
   grid.scrollTop = 0;
   if (editors.length) activateEditor(editors[0]);
   const browse = !paired && rows.length>1;
@@ -904,7 +1151,7 @@ function show(items) {
   $('viewer-link').checked = false;
   original = false;
   $('original').hidden = !catalog.isImage(items[0]) || (!paired && editors.length>0);
-  $('original').textContent = paired ? '全部 100%' : '原始尺寸';
+  viewerCopy();
   $('original').setAttribute('aria-pressed','false');
   if (!viewer.open) viewer.showModal();
   else if (!viewer.contains(document.activeElement) || document.activeElement.disabled) {
@@ -918,7 +1165,14 @@ function step(offset) {
 }
 $('viewer-prev').onclick = () => step(-1);
 $('viewer-next').onclick = () => step(1);
-$('link-label').title = '跟随当前图的相对位置与放大倍数';
+function viewerCopy() {
+  const paired=previewItems.length===2;
+  $('viewer-title').textContent = paired ? t('并排比较','Compare') :
+    catalog.isImage(previewItems[0]) ? t('图片预览','Image preview') : t('文件信息','File details');
+  $('original').textContent = paired ? (original?t('全部适应','Fit both'):t('全部 100%','Both 100%')) :
+    (original?t('适应窗口','Fit'):t('原始尺寸','100%'));
+  $('link-label').title = t('跟随当前图的相对位置与放大倍数','Match the active image’s relative position and zoom');
+}
 $('viewer-link').onchange = () => {
   if ($('viewer-link').checked && activeEditor) linkView(activeEditor,activeEditor.viewSnapshot());
 };
@@ -929,7 +1183,7 @@ $('original').onclick = () => {
     wrap.classList.toggle('original',original);
     wrap.scrollTop = wrap.scrollLeft = 0;
   }
-  $('original').textContent = currentIndex===-1 ? (original?'全部适应':'全部 100%') : (original?'适应窗口':'原始尺寸');
+  viewerCopy();
   $('original').setAttribute('aria-pressed',String(original));
 };
 $('close-viewer').onclick = () => viewer.close();
@@ -968,8 +1222,28 @@ window.addEventListener('keyup',e => {
 window.addEventListener('blur',() => {
   for (const editor of editors) editor.releaseKeys();
 });
+function refreshLanguage() {
+  const scroll=$('groups').scrollTop;
+  for (const node of document.querySelectorAll('[data-offline-copy]')) bindings.get(node)?.();
+  headingCopy();
+  languageControls();
+  theme(document.body.classList.contains('dark'));
+  arrangeGroups();
+  $('groups').scrollTop=scroll;
+  groupCopy();
+  updateChips();
+  countCopy();
+  if (!rows.length) $('grid').replaceChildren(emptyResults());
+  updateSelection(false);
+  viewerCopy();
+  checkTitle();
+}
+window.addEventListener('fignest:language',refreshLanguage);
 arrangeGroups();
 changeGroup('');
+updateChips();
+viewerCopy();
+updateSelection(false);
 </script>
 </body>
 </html>

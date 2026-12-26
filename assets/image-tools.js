@@ -16,21 +16,50 @@
   };
   const setText=(n,value)=>{if(n.textContent!==value)n.textContent=value;};
   const format=n=>Number(n.toFixed(1)).toString();
+  // Keep translated copy separate from the user's title, annotation text and
+  // saved document. Resolve only the strings that are on screen or in use.
+  const tr=(zh,en,params)=>{
+    if(root.FigNestI18n)return root.FigNestI18n.pair(zh,en,params);
+    const text=document.documentElement.lang==='en'?en:zh;
+    return params?text.replace(/{(\w+)}/g,(_,key)=>String(params[key])):text;
+  };
+  const copy=(zh,en,params)=>()=>tr(zh,en,params);
+  function editorError(zh,en){
+    const localizedMessage=copy(zh,en);
+    return Object.assign(Error(localizedMessage()),{localizedMessage});
+  }
+  function feedback(message){
+    if(typeof message==='function')return message();
+    if(!message||typeof message==='string')return message||'';
+    if(typeof message.localizedMessage==='function')return message.localizedMessage();
+    const raw=message.originalMessage||message.message||String(message);
+    return root.FigNestI18n?.error?.(raw)??raw;
+  }
+
+  const draw=copy('在图片内拖动','Drag inside the image');
+  const place=copy('点击图片','Click the image');
   const tools=[
-    ['pan','平移','V','拖动图片'],
-    ['zoom','框选放大','Z','拖出观察区域'],
-    ['ruler','像素测距','R','拖出两点'],
-    ['select','选择','','拖动标注，Delete 删除','M5 3l15 9-7 1-3 7z'],
-    ['arrow','箭头','A','在图片内拖动','M4 20 20 4M8 4h12v12'],
-    ['line','直线','L','在图片内拖动','M4 20 20 4'],
-    ['rect','矩形','M','在图片内拖动','M3 5h18v14H3z'],
-    ['ellipse','椭圆','O','在图片内拖动','M2.5 12a9.5 7 0 1 0 19 0 9.5 7 0 1 0-19 0'],
-    ['pen','画笔','B','在图片内拖动','m10 15 9-12 2 2-8 11m0 0c0 4-4 5-10 5 3-2 2-5 4-7 2-2 5-1 6 2Z'],
-    ['text','文字','T','输入后点击图片放置','M4 8V4h16v4M12 4v16m-4 0h8'],
-    ['hguide','水平参考线','H','点击图片','M2 12h3m3 0h3m3 0h3m3 0h2M9 4l3 3 3-3m-6 16 3-3 3 3'],
-    ['vguide','垂直参考线','G','点击图片','M12 2v3m0 3v3m0 3v3m0 3v2M4 9l3 3-3 3m16-6-3 3 3 3']
+    ['pan',copy('平移','Pan'),'V',copy('拖动图片','Drag the image')],
+    ['zoom',copy('框选放大','Box zoom'),'Z',copy('拖出观察区域','Drag a box to zoom in')],
+    ['ruler',copy('像素测距','Measure'),'R',copy('拖出两点','Drag between two points to measure pixels')],
+    ['select',copy('选择','Select'),'',copy('拖动标注，Delete 删除','Drag a mark to move it. Press Delete to remove it'),'M5 3l15 9-7 1-3 7z'],
+    ['arrow',copy('箭头','Arrow'),'A',draw,'M4 20 20 4M8 4h12v12'],
+    ['line',copy('直线','Line'),'L',draw,'M4 20 20 4'],
+    ['rect',copy('矩形','Rectangle'),'M',draw,'M3 5h18v14H3z'],
+    ['ellipse',copy('椭圆','Ellipse'),'O',draw,'M2.5 12a9.5 7 0 1 0 19 0 9.5 7 0 1 0-19 0'],
+    ['pen',copy('画笔','Pen'),'B',draw,'m10 15 9-12 2 2-8 11m0 0c0 4-4 5-10 5 3-2 2-5 4-7 2-2 5-1 6 2Z'],
+    ['text',copy('文字','Text'),'T',copy('输入后点击图片放置','Type, then click to place text'),'M4 8V4h16v4M12 4v16m-4 0h8'],
+    ['hguide',copy('水平参考线','Horizontal guide'),'H',place,'M2 12h3m3 0h3m3 0h3m3 0h2M9 4l3 3 3-3m-6 16 3-3 3 3'],
+    ['vguide',copy('垂直参考线','Vertical guide'),'G',place,'M12 2v3m0 3v3m0 3v3m0 3v2M4 9l3 3-3 3m16-6-3 3 3 3']
   ];
-  const hints=Object.fromEntries(tools.map(([name,label,,hint])=>[name,label+' · '+hint]));
+  const hints=Object.fromEntries(tools.map(([name,label,,hint])=>[name,()=>label()+' · '+hint()]));
+  const saveLabels={
+    loading:copy('正在载入','Loading…'),empty:copy('暂无标注','No annotations'),
+    saved:copy('已保存','Saved'),dirty:copy('未保存','Unsaved'),pending:copy('文字待放置','Text not placed'),
+    saving:copy('正在保存','Saving…'),snapshot:copy('只读快照','Read-only'),
+    loadFailed:copy('载入未完成','Load failed'),saveFailed:copy('保存未完成','Save failed'),
+    error:copy('操作未完成','Action failed')
+  };
   function icon(path){
     const n=svg('svg',{viewBox:'0 0 24 24',width:17,height:17,fill:'none',stroke:'currentColor',
       'stroke-width':1.75,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'});
@@ -224,19 +253,29 @@
     let frame=null,sendView=false,previousState=null,previousView=null,previousShapes=null,previousAxes=null,cursor=null,paintDraft=false;
     host.classList.add('image-editor');
     host.replaceChildren();
-    function toolbarNode(cls,name){
+    // Bind the actual controls, including those moved into a shared toolbar.
+    // Relabeling must not remount the canvas or touch text field values.
+    const bindings=[];
+    function bind(element,label,attribute){
+      const refresh=attribute?()=>element.setAttribute(attribute,label()):()=>setText(element,label());
+      bindings.push(refresh);
+      refresh();
+      return element;
+    }
+    const describe=(element,label)=>bind(element,label,'aria-label');
+    function toolbarNode(cls,label){
       const bar=node('div',undefined,cls);
       bar.setAttribute('role','toolbar');
-      bar.setAttribute('aria-label',name);
-      return bar;
+      return describe(bar,label);
     }
-    const controls=toolbarNode('image-view-controls','观察工具'),toolbar=toolbarNode('image-toolbox','标注工具栏');
+    const controls=toolbarNode('image-view-controls',options.controlsLabel||copy('观察工具','View tools'));
+    const toolbar=toolbarNode('image-toolbox',copy('标注工具栏','Annotation toolbar'));
     toolbar.id='image-markup-'+crypto.randomUUID();
     const palette=node('div',undefined,'image-tool-palette'),style=node('div',undefined,'image-tool-style'),actions=node('div',undefined,'image-tool-actions');
     toolbar.append(palette,style,actions);
     const viewport=node('div',undefined,'image-viewport');
     viewport.tabIndex=0;
-    const stage=node('div',undefined,'image-stage'),overlay=svg('svg',{'aria-label':'图片标注'}),
+    const stage=node('div',undefined,'image-stage'),overlay=describe(svg('svg'),copy('图片标注','Image annotations')),
       axes=svg('svg',{'class':'image-axes','aria-hidden':'true',width:'100%',height:'100%'});
     const paintDrawing=drawingLayer(overlay),paintRulers=rulerLayer(axes);
     image.loading='eager';
@@ -261,89 +300,124 @@
       if(error)errorMessage=saveError||message;
       else infoMessage=message;
       renderStatus();
-      externalNotify(message,error);
+      externalNotify(feedback(message),error);
     }
     function clearFeedback(){
       infoMessage='';
       if(ready)errorMessage=saveError;
     }
     function action(label,fn,target=actions,cls){
-      const b=node('button',label,cls);
+      const b=node('button',undefined,cls);
+      if(typeof label==='function')bind(b,label);else if(label)b.textContent=label;
       b.type='button';
       b.onclick=async()=>{
         activate();
-        try{await fn();}catch(error){notify(error.message,true);}
+        try{await fn();}catch(error){notify(error,true);}
       };
       target.append(b);
       return b;
     }
     const color=node('input');
-    color.type='color';color.value='#e84c3d';color.setAttribute('aria-label','标注颜色');
+    color.type='color';color.value='#e84c3d';describe(color,copy('标注颜色','Annotation color'));
     const thickness=node('select');
-    thickness.setAttribute('aria-label','线宽');
+    describe(thickness,copy('线宽','Line width'));
     for(const n of [1,2,3,5,8]){const op=node('option',n+' px');op.value=n;thickness.append(op);}
     thickness.value=2;
     const textInput=node('input');
-    textInput.type='text';textInput.placeholder='输入文字，再点击图片';
-    textInput.maxLength=500;textInput.setAttribute('aria-label','标注文字');textInput.hidden=true;
+    textInput.type='text';bind(textInput,copy('输入文字，再点击图片','Type, then click the image'),'placeholder');
+    textInput.maxLength=500;describe(textInput,copy('标注文字','Annotation text'));textInput.hidden=true;
     if(!readonly)style.append(color,thickness,textInput);
     textInput.oninput=()=>{pendingText=Boolean(textInput.value.trim());clearFeedback();render();};
     for(const [name,label,key,hint,path] of tools){
       if(readonly&&!['pan','zoom'].includes(name))continue;
-      const b=action(label,()=>chooseTool(name),path?palette:controls);
+      const b=action(path?null:label,()=>chooseTool(name),path?palette:controls);
       if(path)b.replaceChildren(icon(path));
-      b.setAttribute('aria-label',label);
-      b.title=label+(key?' ('+key+')':'')+' · '+hint;
+      describe(b,label);
+      bind(b,()=>label()+(key?' ('+key+')':'')+' · '+hint(),'title');
       if(key)b.setAttribute('aria-keyshortcuts',key);
       b.dataset.tool=name;
       buttons.set(name,b);
     }
-    action('−',()=>zoom(view.scale/1.25),controls).setAttribute('aria-label','缩小');
+    describe(action('−',()=>zoom(view.scale/1.25),controls),copy('缩小','Zoom out'));
     const zoomLabel=node('output','100%');
-    zoomLabel.setAttribute('aria-label','缩放比例');
+    describe(zoomLabel,copy('缩放比例','Zoom level'));
     controls.append(zoomLabel);
-    action('＋',()=>zoom(view.scale*1.25),controls).setAttribute('aria-label','放大');
-    action('适应窗口',()=>fit(),controls);
+    describe(action('＋',()=>zoom(view.scale*1.25),controls),copy('放大','Zoom in'));
+    action(copy('适应窗口','Fit'),()=>fit(),controls);
     action('100%',()=>original(),controls);
-    const axesButton=action('像素标尺',()=>{showAxes=!showAxes;render();},controls);
-    const hideButton=action('显示标注',()=>{show=!show;render();},controls);
+    const axesButton=action(copy('像素标尺','Rulers'),()=>{showAxes=!showAxes;render();},controls);
+    const hideButton=action(copy('显示标注','Annotations'),()=>{show=!show;render();},controls);
+    describe(hideButton,copy('显示标注','Show annotations'));
     let undo,redo,remove,saveButton,clearButton,expandButton,defaultCheck;
     if(!readonly){
-      expandButton=action('标注工具',()=>setExpanded(!expanded),controls);
+      expandButton=action(null,()=>setExpanded(!expanded),controls);
       expandButton.setAttribute('aria-controls',toolbar.id);
-      expandButton.setAttribute('aria-label','标注工具');
-      clearButton=action('清除标注',()=>{
+      describe(expandButton,copy('标注工具','Annotation tools'));
+      clearButton=action(copy('清除标注','Clear annotations'),()=>{
         cancelGesture();
         const count=history.current.length;
         selected='';clearFeedback();
         history.clear();
         render();
-        notify('已清除 '+count+' 个标注，可撤销。');
+        notify(copy('已清除 {count} 个标注，可撤销。',count===1?
+          'Removed 1 annotation. Undo to restore it.':'Removed {count} annotations. Undo to restore them.',{count}));
       },controls);
-      undo=action('↶',()=>stepHistory(false),controls);undo.setAttribute('aria-label','撤销');
-      redo=action('↷',()=>stepHistory(true),controls);redo.setAttribute('aria-label','重做');
+      undo=action('↶',()=>stepHistory(false),controls);describe(undo,copy('撤销','Undo'));
+      redo=action('↷',()=>stepHistory(true),controls);describe(redo,copy('重做','Redo'));
       const defaultLabel=node('label',undefined,'image-default-toggle');
       defaultCheck=node('input');defaultCheck.type='checkbox';defaultCheck.checked=defaultExpanded;
-      defaultLabel.append(defaultCheck,node('span','默认展开标注'));
+      defaultLabel.append(defaultCheck,bind(node('span'),copy('默认展开标注','Open by default')));
+      bind(defaultLabel,copy('图片预览默认展开标注工具','Open annotation tools by default'),'title');
       actions.append(defaultLabel);
       defaultCheck.onchange=async()=>{
         const value=defaultCheck.checked;
         defaultCheck.disabled=true;
         try{await options.saveExpandedDefault(value);defaultExpanded=value;setExpanded(value);}
-        catch(error){defaultCheck.checked=defaultExpanded;notify(error.message,true);}
+        catch(error){defaultCheck.checked=defaultExpanded;notify(error,true);}
         finally{defaultCheck.disabled=false;}
       };
-      remove=action('删除所选',removeSelected);
-      saveButton=action('保存标注',save,controls,'primary');
+      remove=action(copy('删除所选','Delete'),removeSelected);
+      const deleteLabel=copy('删除所选','Delete selected annotation');
+      describe(remove,deleteLabel);
+      bind(remove,deleteLabel,'title');
+      saveButton=action(null,save,controls,'primary');
       function exportAction(format,fn){
-        const b=action(format,fn);
-        b.title='导出标注 '+format;
-        b.setAttribute('aria-label',b.title);
+        const b=action(format,async()=>{
+          try{await fn();}
+          catch(error){
+            // Some browsers provide an English-only canvas/decoding exception.
+            if(error.localizedMessage)throw error;
+            const failure=format==='PNG'?
+              editorError('PNG 导出失败，请重试或导出标注 JSON。','PNG export failed. Try again or export the annotations as JSON.'):
+              editorError('标注 JSON 导出失败，请重试。','Could not export the annotations as JSON. Try again.');
+            failure.cause=error;
+            throw failure;
+          }
+        });
+        const label=format==='PNG'?copy('导出标注 PNG','Export annotated PNG'):copy('导出标注 JSON','Export annotations as JSON');
+        describe(b,label);
+        bind(b,label,'title');
         b.prepend(icon('M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5'));
         return b;
       }
       exportAction('PNG',exportPNG);
-      exportAction('JSON',()=>download(new Blob([JSON.stringify(documentValue(),null,2)],{type:'application/json'}),'标注.json'));
+      exportAction('JSON',()=>download(new Blob([JSON.stringify(documentValue(),null,2)],{type:'application/json'}),'json'));
+    }
+    function translateViewport(){
+      viewport.setAttribute('aria-label',tr('图片画布 · {hint}，滚轮缩放','Image canvas · {hint}. Scroll to zoom.',{hint:hints[tool]()}));
+    }
+    function translateState(){
+      if(!readonly){
+        setText(expandButton,expanded?tr('收起标注工具','Hide annotation tools'):tr('展开标注工具','Show annotation tools'));
+        setText(saveButton,saving?tr('正在保存…','Saving…'):tr('保存标注','Save annotations'));
+      }
+      renderStatus();
+    }
+    function changeLanguage(){
+      for(const update of bindings)update();
+      translateViewport();
+      translateState();
+      renderCoordinates();
     }
     function setExpanded(value){
       expanded=Boolean(value)&&!readonly;
@@ -359,7 +433,7 @@
       if(!G.observationTools.includes(tool)){expanded=true;toolbar.hidden=false;}
       selected='';
       viewport.dataset.tool=tool;
-      viewport.setAttribute('aria-label','图片画布 · '+hints[tool]+'，滚轮缩放');
+      translateViewport();
       textInput.hidden=tool!=='text';
       render();
       if(tool==='text'){
@@ -376,7 +450,8 @@
     function dirty(){return pendingChanges()||!readonly&&Boolean(editingGesture());}
     function commit(next){
       if(!G.canCommit(next)){
-        notify('每张图片最多 1000 个标注、共 50000 个点。请先精简画笔或其他标注。',true);
+        notify(copy('每张图片最多 1000 个标注、共 50000 个点。请先精简画笔或其他标注。',
+          'One image can hold up to 1,000 annotations and 50,000 points. Remove a few strokes or other marks.'),true);
         return false;
       }
       clearFeedback();
@@ -440,15 +515,17 @@
     }
     function renderStatus(){
       const state=G.editStatus({ready,readonly,revision,dirty:pendingChanges(),pendingText,saving:Boolean(saving),error:Boolean(errorMessage)});
-      const label=({loading:'正在载入',empty:'暂无标注',saved:'已保存',dirty:'未保存',pending:'文字待放置',
-        saving:'正在保存',error:!ready?'载入未完成':saveError?'保存未完成':'操作未完成',snapshot:'只读快照'})[state];
+      const label=state!=='error'?state:!ready?'loadFailed':saveError?'saveFailed':'error';
       if(saveState.dataset.state!==state)saveState.dataset.state=state;
-      setText(saveState,label);
-      const size=width?width+' × '+height+' px · '+history.current.length+' 标注':'';
+      setText(saveState,saveLabels[label]());
+      const count=history.current.length;
+      const size=!width?'':!count&&state==='empty'?width+' × '+height+' px':tr('{width} × {height} px · {count} 标注',
+        count===1?'{width} × {height} px · 1 annotation':'{width} × {height} px · {count} annotations',{width,height,count});
       if(dimensions.textContent!==size){dimensions.textContent=size;dimensions.title=size;}
-      setText(modeHint,infoMessage||hints[tool]);
+      const hint=feedback(infoMessage)||hints[tool]();
+      if(modeHint.textContent!==hint){modeHint.textContent=hint;modeHint.title=hint;}
       errorLine.hidden=!errorMessage;
-      setText(errorLine,errorMessage);
+      setText(errorLine,feedback(errorMessage));
       if(previousState){previousState.errorMessage=errorMessage;previousState.infoMessage=infoMessage;}
     }
     function renderControls(){
@@ -476,16 +553,14 @@
       hideButton.setAttribute('aria-pressed',String(show));
       if(!readonly){
         expandButton.setAttribute('aria-expanded',String(expanded));
-        setText(expandButton,expanded?'收起标注工具':'展开标注工具');
         undo.disabled=!ready||!state.canUndo;
         redo.disabled=!ready||!state.canRedo;
         remove.disabled=!ready||!selected;
         clearButton.disabled=!ready||!state.hasAnnotations;
         saveButton.disabled=!ready||!state.dirty||state.saving;
-        setText(saveButton,state.saving?'正在保存…':'保存标注');
         saveButton.hidden=!state.dirty&&!state.saving;
       }
-      renderStatus();
+      translateState();
       if(changed||scaleChanged)options.stateChanged?.();
     }
     function renderCoordinates(){
@@ -495,7 +570,7 @@
         text=format(m.distance)+' px · Δx '+format(m.dx)+' · Δy '+format(m.dy);
       }else if(cursor){
         const raw=G.toImage(cursor,view);
-        text=G.pointInImage(raw,width,height)?'x '+format(raw.x)+' · y '+format(raw.y)+' px':'图片外';
+        text=G.pointInImage(raw,width,height)?'x '+format(raw.x)+' · y '+format(raw.y)+' px':tr('图片外','Outside image');
       }
       setText(coordinates,text);
     }
@@ -554,7 +629,7 @@
       activate();
       const screen=local(event),raw=G.toImage(screen,view),pan=tool==='pan'||space||event.button===1;
       if(!pan&&!['zoom','select'].includes(tool)&&!G.pointInImage(raw,width,height)){
-        notify('请在图片范围内绘制标注。');
+        notify(copy('请在图片范围内绘制标注。','Start drawing inside the image.'));
         return;
       }
       viewport.focus({preventScroll:true});
@@ -570,7 +645,7 @@
         if(original)gesture={kind:'move',id,start,original,bounds:G.shapeBounds(original),delta:{x:0,y:0}};
       }else if(tool==='text'){
         const text=textInput.value.trim();
-        if(!text){notify('先在工具栏输入标注文字。');textInput.focus();return;}
+        if(!text){notify(copy('先在工具栏输入标注文字。','Enter annotation text in the toolbar first.'));textInput.focus();return;}
         const mark={...newShape('text',[start]),text,fontSize:G.clamp(20/view.scale,1,10000)};
         if(commit([...history.current,mark]))pendingText=false;
       }else{
@@ -648,7 +723,7 @@
           }
         }else if(['hguide','vguide'].includes(tool)||G.measure(points[0],points.at(-1)).distance*view.scale>2||tool==='pen'&&points.length>2){
           const added=commit([...history.current,completed]);
-          if(added&&current.truncated)notify('画笔已达每笔 5000 个点的上限，请另起一笔。');
+          if(added&&current.truncated)notify(copy('画笔已达每笔 5000 个点的上限，请另起一笔。','This stroke reached 5,000 points. Start a new stroke to continue.'));
         }
       }
       render(emit);
@@ -677,9 +752,9 @@
       if(pendingText){
         activate();
         chooseTool('text');
-        throw Error('文字尚未放置。请点击图片放置文字，或按 Escape 取消。');
+        throw editorError('文字尚未放置。请点击图片放置文字，或按 Escape 取消。','Click the image to place the text or press Escape to cancel.');
       }
-      if(editingGesture())throw Error('请先完成当前标注，或按 Escape 取消。');
+      if(editingGesture())throw editorError('请先完成当前标注，或按 Escape 取消。','Finish the current annotation or press Escape to cancel.');
       if(saving)return saving;
       if(!ready||!history.dirty)return;
       saveError='';clearFeedback();
@@ -687,9 +762,11 @@
       saving=Promise.resolve().then(()=>options.save({id:row.id,blob,revision,document:doc})).then(result=>{
         revision=result.revision;
         history.markSaved(doc.shapes);
-        notify(history.dirty||pendingText?'已保存先前版本，当前仍有未保存标注。':'标注已保存');
+        notify(history.dirty||pendingText?
+          copy('已保存先前版本，当前仍有未保存标注。','Earlier changes saved. You still have unsaved annotations.'):
+          copy('标注已保存','Annotations saved'));
       }).catch(error=>{
-        saveError=errorMessage=error.message;
+        saveError=errorMessage=error;
         throw error;
       }).finally(()=>{
         saving=null;
@@ -698,20 +775,20 @@
       render();
       return saving;
     }
-    function download(content,suffix){
+    function download(content,extension){
       const url=URL.createObjectURL(content),a=node('a');
       a.href=url;
-      a.download=(row.title||'图片').replace(/[\\/:]/g,'_')+'-'+suffix;
+      a.download=(row.title||tr('图片','Image')).replace(/[\\/:]/g,'_')+'-'+tr('标注','annotations')+'.'+extension;
       document.body.append(a);a.click();a.remove();
       setTimeout(()=>URL.revokeObjectURL(url),60000);
     }
     async function exportPNG(){
       if(!width)return;
-      if(width*height>64000000)throw Error('图片超过 6400 万像素，请导出标注 JSON 保存编辑。');
+      if(width*height>64000000)throw editorError('图片超过 6400 万像素，请导出标注 JSON 保存编辑。','This image exceeds 64 million pixels. Export the annotations as JSON to keep your edits.');
       const canvas=document.createElement('canvas');
       canvas.width=width;canvas.height=height;
       const ctx=canvas.getContext('2d');
-      if(!ctx)throw Error('无法创建导出画布');
+      if(!ctx)throw editorError('无法创建导出画布','Could not create a canvas for export.');
       ctx.drawImage(image,0,0,width,height);
       const drawing=svg('svg',{xmlns:NS,width,height,viewBox:'0 0 '+width+' '+height});
       for(const s of history.current)drawing.append(shapeNode(s,width,height).group);
@@ -721,8 +798,8 @@
       await layer.decode();
       ctx.drawImage(layer,0,0);
       const result=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
-      if(!result)throw Error('PNG 导出失败');
-      download(result,'标注.png');
+      if(!result)throw editorError('PNG 导出失败','Could not export the PNG.');
+      download(result,'png');
     }
 
     const observer=new ResizeObserver(resize);
@@ -758,6 +835,7 @@
         if(disposed)return;
         disposed=true;
         observer.disconnect();
+        root.removeEventListener('fignest:language',changeLanguage);
         if(frame!==null)cancelAnimationFrame(frame);
         cancelGesture();
         host.removeEventListener('focusin',activate);
@@ -770,7 +848,7 @@
         if(event.type==='keyup'){if(event.code==='Space')controller.releaseKeys();return false;}
         if(!readonly&&G.isSaveShortcut(event)){
           event.preventDefault();
-          save().catch(error=>notify(error.message,true));
+          save().catch(error=>notify(error,true));
           return true;
         }
         if(event.key==='Escape'&&gesture){
@@ -807,9 +885,10 @@
     chooseTool('pan');
     setExpanded(expanded);
     observer.observe(viewport);
+    root.addEventListener('fignest:language',changeLanguage);
     function prepareImage(){
       width=image.naturalWidth;height=image.naturalHeight;
-      if(!width||!height||width>100000||height>100000)throw Error('不支持此图片尺寸');
+      if(!width||!height||width>100000||height>100000)throw editorError('不支持此图片尺寸','Unsupported image dimensions.');
       image.style.transformOrigin='0 0';
       image.style.width=width+'px';
       image.style.height=height+'px';
@@ -817,20 +896,20 @@
       overlay.setAttribute('height','100%');
     }
     const decoded=image.complete
-      ?(image.naturalWidth?Promise.resolve():Promise.reject(Error('图片无法解码')))
+      ?(image.naturalWidth?Promise.resolve():Promise.reject(editorError('图片无法解码','Could not decode the image.')))
       :new Promise((resolve,reject)=>{
         image.addEventListener('load',resolve,{once:true});
-        image.addEventListener('error',()=>reject(Error('图片无法解码')),{once:true});
+        image.addEventListener('error',()=>reject(editorError('图片无法解码','Could not decode the image.')),{once:true});
       });
     const loaded=readonly?Promise.resolve({document:row.markup||null,revision:0,blob}):options.load();
     Promise.all([decoded,loaded]).then(([,result])=>{
       if(disposed)return;
       prepareImage();
-      if(blob&&result.blob!==blob)throw Error('图片内容已更新，请刷新图库。');
+      if(blob&&result.blob!==blob)throw editorError('图片内容已更新，请刷新图库。','The image has changed. Refresh the library.');
       blob=result.blob;
       revision=result.revision;
       if(result.document){
-        if(result.document.width!==width||result.document.height!==height)throw Error('原图尺寸与标注不同，已暂停编辑。');
+        if(result.document.width!==width||result.document.height!==height)throw editorError('原图尺寸与标注不同，已暂停编辑。','Editing paused because the saved annotations have different image dimensions.');
         history=new G.History(result.document.shapes);
       }
       ready=true;
@@ -840,7 +919,7 @@
       if(disposed)return;
       ready=false;
       if(width&&width<=100000&&height&&height<=100000)resize();
-      notify(error.message+' 请关闭后重试。',true);
+      notify(()=>tr('{reason} 请关闭后重试。','{reason} Close the preview and try again.',{reason:feedback(error)}),true);
     });
     return controller;
   }

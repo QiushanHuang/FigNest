@@ -7,6 +7,8 @@ The runtime backend uses Python 3.10+ and the standard library. The live interfa
 | `scripts/library.py` | SQLite store, loopback API, CLI, import/export |
 | `scripts/thumbnails.py` | Optional Image I/O previews and per-service in-memory cache |
 | `assets/workspace-icons.js` | Local line icons for navigation and controls |
+| `assets/i18n.js`, `workspace-text.js`, `messages.json` | Shared locale, workspace copy and translated diagnostics |
+| `scripts/command_language.py` | Bilingual command-line help and diagnostics |
 | `assets/workspace-core.js` | Pure selection/filtering behavior |
 | `assets/workspace.js`, `settings.js` | Browser interaction and settings |
 | `assets/library.html`, `workspace.css` | Application shell and styling |
@@ -20,6 +22,7 @@ The runtime backend uses Python 3.10+ and the standard library. The live interfa
 ```sh
 python3 -m unittest discover -s tests -p 'test_*.py'
 node tests/test_workspace.js
+node tests/test_i18n.js
 node tests/test_image_tools.js
 node tests/test_ux.js
 node tests/test_settings.js
@@ -32,6 +35,7 @@ The optional browser suites use an existing Playwright module and local Chrome. 
 
 ```sh
 node tests/browser_workspace.cjs
+node tests/browser_language.cjs
 node tests/browser_image_tools.cjs
 node tests/browser_offline_viewer.cjs
 ```
@@ -43,6 +47,10 @@ Native menu checks run on macOS. Before a release, verify the actual packaged Ap
 Version/build/ownership data live in `assets/app-info.json`. Build with a Python environment containing PyInstaller and Xcode Command Line Tools. The builder derives the minimum macOS version from every bundled Mach-O binary, so the native deployment target alone does not promise runtime compatibility. Keep third-party notices current with the actual packaged runtime. The builder uses system `sips`, `iconutil` and `codesign`; no third-party image converter is required.
 
 Keep source files read-only during organization. Preserve database migrations, backup paths and exact import identities. General files must never be injected into the page as active HTML. Network access is loopback-only; retain the Host, Origin and token checks.
+
+## Localization
+
+The supported preference values are `system`, `en` and `zh-CN`. Resolve them through the shared locale. Use `tr` for workspace labels and `pair` with named placeholders for complete sentences. Bind only the original template. Never search and replace content in the rendered library, move focus out of text drafts, rewrite a query to its translated label or send new user content as a system string. Add browser coverage for both languages and a user value with the same text as a translated label.
 
 ## Documentation
 

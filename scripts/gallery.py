@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Read-only image importer and offline gallery builder. Python 3.10+, stdlib only."""
-import argparse
+from command_language import Parser
 import base64
 import collections
 import datetime as dt
@@ -19,6 +19,11 @@ OWNER = 'image-collection-viewer/v1'
 MIMES = {'.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
          '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.bmp': 'image/bmp'}
 TEMPLATE = Path(__file__).resolve().parents[1] / 'assets/viewer.html'
+
+
+def offline_template():
+    script = (TEMPLATE.parent / 'i18n.js').read_text()
+    return TEMPLATE.read_text().replace('<!-- FIGNEST_I18N -->', '<script>' + script + '</script>')
 
 
 def dump(value):
@@ -56,6 +61,9 @@ def configure(args):
         ids.add(rid)
         locations.add(p)
     cfg['roots'] = roots
+    # Keep presentation defaults separate from titles supplied by the user.
+    args.default_title = not args.title and 'title' not in cfg
+    args.default_description = 'description' not in cfg
     cfg['title'] = args.title or cfg.get('title', '图片分类看图器')
     cfg.setdefault('description', '按目录分类、筛选与并排比较；展示原图，不重新计算图内数据。')
     if not isinstance(cfg['title'], str) or not isinstance(cfg['description'], str):
@@ -114,6 +122,8 @@ def valid_image(data, ext):
 
 def apply_metadata(row, patch):
     for key, value in patch.items():
+        if key == 'group':
+            row['auto_group'] = not bool(value)
         if key == 'fields':
             row['fields'].update({k: str(v) for k, v in value.items()})
         else:
@@ -170,6 +180,7 @@ def collect(cfg, output, max_images, max_bytes, allow_files=False):
                 ident = uuid.uuid5(uuid.NAMESPACE_URL, key).hex
                 row = {'id': ident, 'source_key': key, 'root_id': root['id'], 'root_label': root['label'],
                        'relative_path': rel, 'filename': name, 'title': p.stem,
+                       'auto_group': len(Path(rel).parts) == 1,
                        'group': Path(rel).parts[0] if len(Path(rel).parts) > 1 else '未分组',
                        'caption': '', 'tags': [], 'fields': {}, 'format': ext[1:].upper(),
                        'bytes': len(data), 'modified_ns': stat.st_mtime_ns,
@@ -222,10 +233,14 @@ def build(args):
         dest = output / 'revisions' / revision
         dest.mkdir(parents=True)
         payload = {k: v for k, v in manifest.items() if k not in ('roots', 'skipped', 'warnings')}
+        payload['language'] = getattr(args, 'language', 'system')
+        payload['i18n'] = {'kind': 'gallery', 'default_title': args.default_title,
+                           'default_description': args.default_description}
+        payload['images'] = [{**r, 'i18n': {'ungrouped': r['auto_group']}} for r in rows]
         payload['assets'] = assets
         # JSON in an inert script element; untrusted labels never enter HTML markup.
         encoded = json.dumps(payload, ensure_ascii=False).replace('<', '\\u003c').replace('&', '\\u0026')
-        html = TEMPLATE.read_text().replace('<!-- CATALOG_JSON -->', encoded)
+        html = offline_template().replace('<!-- CATALOG_JSON -->', encoded)
         (dest / 'index.html').write_text(html)
         (dest / 'manifest.json').write_text(dump(manifest))
         (dest / 'config.json').write_text(dump(cfg))
@@ -271,25 +286,28 @@ def serve(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = Parser()
+    t = parser.text
+    parser.description = t('检查图片或构建只读离线图库。', 'Inspect images or build a read-only offline gallery.')
     sub = parser.add_subparsers(dest='command', required=True)
     for name in ('inspect', 'build'):
-        p = sub.add_parser(name)
-        p.add_argument('--input', action='append', help='image directory; repeat for multiple non-overlapping roots')
-        p.add_argument('--config', help='JSON configuration; relative root paths resolve from this file')
-        p.add_argument('--title')
-        p.add_argument('--output', required=name == 'build')
-        p.add_argument('--max-images', type=int, default=5000)
-        p.add_argument('--max-mib', type=float, default=256)
-        p.add_argument('--update', action='store_true')
-    p = sub.add_parser('serve')
-    p.add_argument('--output', required=True)
-    p.add_argument('--port', type=int, default=0, help='0 chooses a free loopback port')
+        p = sub.add_parser(name, help=t('检查输入', 'inspect inputs') if name == 'inspect'
+                           else t('生成离线图库', 'build an offline gallery'))
+        p.add_argument('--input', action='append', help=t('图片目录，可重复指定互不重叠的目录', 'image folder, repeat for multiple non-overlapping roots'))
+        p.add_argument('--config', help=t('JSON 配置，目录的相对路径以配置文件位置为准', 'JSON configuration with paths relative to this file'))
+        p.add_argument('--title', help=t('图库标题','gallery title'))
+        p.add_argument('--output', required=name == 'build', help=t('输出目录', 'output directory'))
+        p.add_argument('--max-images', type=int, default=5000, help=t('图片数量上限','image count limit'))
+        p.add_argument('--max-mib', type=float, default=256, help=t('总大小上限（MiB）','total size limit in MiB'))
+        p.add_argument('--update', action='store_true', help=t('保留历史快照并更新图库','update and keep earlier snapshots'))
+    p = sub.add_parser('serve',help=t('本机浏览快照','serve a local snapshot'))
+    p.add_argument('--output', required=True,help=t('已有快照目录','existing snapshot directory'))
+    p.add_argument('--port', type=int, default=0, help=t('0 表示自动选择空闲端口', 'use 0 for an available port'))
     args = parser.parse_args()
     try:
         serve(args) if args.command == 'serve' else build(args)
     except (ValueError, OSError, KeyError, TypeError) as exc:
-        print(f'ERROR: {exc}', file=sys.stderr)
+        print(parser.diagnostic(exc), file=sys.stderr)
         sys.exit(2)
 
 

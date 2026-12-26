@@ -1,5 +1,21 @@
 # Changelog
 
+## 4.6.0 · 2026-12-26
+
+[Release notes](docs/releases/v4.6.0.md) · [中文更新说明](docs/releases/v4.6.0.md#中文)
+
+- Switch between English, Simplified Chinese and the system language in the live workspace, Mac menus, settings, annotation tools and new offline exports.
+- Keep selections, filters, zoom, text drafts and user-provided labels intact across changes. Save the preference in the current database. Existing libraries keep Chinese by default.
+- Translate CLI help and diagnostics and support per-export language overrides. Keep the confirmation phrase specific to the operation and displayed language.
+- Include the 4.5 workspace changes in the Mac download. Preserve SQLite schema 6. See the [verification notes](docs/validation.md#release-46).
+
+### 中文
+
+- 主工作区、Mac 原生菜单、设置、标注工具和新导出的离线 HTML 支持简体中文、英文及跟随系统。
+- 切换时保留选择、筛选、缩放、文字草稿及用户原文。偏好保存在当前数据库中，旧图库默认沿用中文。
+- 命令行帮助与错误提示支持双语，单次导出可指定语言。永久删除确认词须匹配当前操作和界面语言。
+- Mac 安装包同时包含 4.5 的工作区更新，数据库结构仍为版本 6。详见[验收记录](docs/validation.md#release-46)。
+
 ## 4.5.0 · Source preview · 2026-12-26
 
 [What changed and how to try it](docs/releases/v4.5.0.md) · [中文更新说明](docs/releases/v4.5.0.md#中文)

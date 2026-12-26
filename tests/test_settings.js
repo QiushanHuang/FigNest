@@ -14,7 +14,7 @@ function fixture(){
   const $=id=>fields[id]||(fields[id]={value:'',checked:false,disabled:false,open:true,textContent:'',
     setAttribute(){},addEventListener(){},focus(){},close(){this.open=false}});
   $('setting-library').value='A';
-  const context={$,core,lib:id=>libraries[id],manualOptions:()=>[],options:(select,items,value)=>{select.value=value||''},
+  const context={$,core,tr:s=>s,pair:s=>s,i18n:{error:e=>e.message},lib:id=>libraries[id],manualOptions:()=>[],options:(select,items,value)=>{select.value=value||''},
     tags:s=>s.split(',').map(s=>s.trim()).filter(Boolean),bind(){},toast(){},
     window:{addEventListener(){}},document:{addEventListener(){},activeElement:{blur(){}}},
     api:(route,body)=>new Promise(resolve=>{const snapshot=JSON.parse(JSON.stringify(body));pending.push(()=>{records[snapshot.library_id]=snapshot.options;resolve(snapshot.options)})})};

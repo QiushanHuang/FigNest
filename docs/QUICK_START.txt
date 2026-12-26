@@ -1,34 +1,47 @@
-FigNest 4.4.0 · 图匣
+FigNest 4.6.0 (16) · 图匣
 
 ENGLISH
-1. Drag 图匣.app into Applications, then open it.
-2. Choose Import to add pictures or a folder.
-3. Use Settings or Command-comma for display, import rules and storage.
-4. Select 2–4 images, then right-click Compare or use the bottom selection bar.
-5. Open a preview for box zoom, pixel rulers and annotation tools; save marks with Command-S.
-6. Export a marked PNG or a library as offline HTML.
 
-Apple Silicon · macOS 27+ · Runtime included.
-Locally ad-hoc signed, not Apple-notarized. macOS may request first-launch approval.
-Verify downloads at https://github.com/QiushanHuang/FigNest/releases
+Apple Silicon · macOS 27 or later · Runtime included
+The app is ad-hoc signed. It has not been notarized by Apple.
+Check downloads and SHA-256 hashes at https://github.com/QiushanHuang/FigNest/releases/tag/v4.6.0
 
-The live library is at ~/Pictures/ImageCollectionViewer.
-Copy that whole folder for a complete backup. Updating the app is separate from your data.
+Upgrading an existing installation
+Save edits and finish transfers. Close the app and live browser windows.
+Stop the service for the same library. If the app is in Applications, run
+"/Applications/图匣.app/Contents/Resources/backend/library-backend" stop
+Adjust the path if you installed it elsewhere. Back up the entire library
+folder, normally ~/Pictures/ImageCollectionViewer, before replacing the app.
 
-中文
-1. 将 图匣.app 拖入 Applications 后打开。
-2. 点击“导入”，选择图片或文件夹。
-3. 通过“设置”或 Command-comma 调整显示、导入规则和存储。
-4. 选择 2–4 张图片，右键比较或使用底部常驻选择栏。
-5. 打开预览使用框选放大、像素标尺和标注工具，Command-S 保存标注。
-6. 导出标注 PNG，或把图库导出为离线 HTML。
+1. Drag the application to Applications and open it.
+2. Click the globe in the toolbar, or choose Settings → Display → Language.
+   Choose English, Simplified Chinese or System default. Existing libraries
+   keep their Chinese interface until you change it.
+3. Choose Import to add files or a folder. Your original files stay in place.
+4. Check 2–4 images, choose Compare and turn on Link views.
+5. Open Annotation tools. Press Command-S to save your marks.
+6. Export a read-only HTML gallery. Readers can change its language offline.
 
-Apple Silicon · macOS 27+ · 自带运行环境。
-本地 ad-hoc 签名，尚未经过 Apple 公证；首次启动可能需要系统确认。
-请核对下载来源：https://github.com/QiushanHuang/FigNest/releases
+简体中文
 
-数据位于 ~/Pictures/ImageCollectionViewer。
-完整备份请复制整个目录。替换 App 不需要移动该数据目录。
+Apple Silicon · macOS 27 或更高版本 · 自带运行环境
+本应用使用本地临时签名，尚未经过 Apple 公证。
+下载及 SHA-256 校验值见 https://github.com/QiushanHuang/FigNest/releases/tag/v4.6.0
+
+从旧版升级
+保存编辑、完成传输，关闭应用与实时浏览器窗口。
+停止对应图库服务。应用安装在“应用程序”目录时，运行以下命令。
+"/Applications/图匣.app/Contents/Resources/backend/library-backend" stop
+若安装在其他位置，请调整路径。替换应用前完整备份数据目录，
+默认位置为 ~/Pictures/ImageCollectionViewer。
+
+1. 把图匣拖入“应用程序”目录，然后打开。
+2. 点击工具栏的地球图标，或打开“设置 → 显示 → 界面语言”。
+   可选简体中文、English 或跟随系统。旧图库默认沿用中文。
+3. 选择“导入”，添加文件或文件夹。原文件保留在原处。
+4. 勾选 2–4 张图片，点击“并排比较”，勾选“联动视图”。
+5. 打开“标注工具”，按 Command-S 保存标注。
+6. 导出只读 HTML 图库，读者离线也能切换语言。
 
 Qiushan (@QiushanHuang)
 © 2026 Qiushan Huang

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Persistent local image libraries. Python 3.10+, standard library only."""
-import argparse
+from command_language import Parser, LANGUAGES
 import base64
 import binascii
 from contextlib import contextmanager
@@ -38,7 +38,17 @@ gallery.TEMPLATE = ASSETS / 'viewer.html'
 MAX_BYTES = 256 * 1024 ** 2
 UNSET = object()
 IMPORT_DEFAULTS = {'folder_id': None, 'tags': [], 'hierarchy': False, 'auto_export': True}
-PREFERENCE_DEFAULTS = {'theme': 'light', 'layout': 'grid', 'thumbnail': 260, 'inspector': True, 'sort': 'name', 'annotation_expanded': False}
+# Previous versions always displayed Chinese. Do not mutate an existing
+# database just to select a language. New stores explicitly follow the system.
+PREFERENCE_DEFAULTS = {'language': 'zh-CN', 'theme': 'light', 'layout': 'grid', 'thumbnail': 260, 'inspector': True, 'sort': 'name', 'annotation_expanded': False}
+
+
+def removal_phrase(kind, language):
+    if language not in ('en', 'zh-CN'):
+        raise ValueError('invalid confirmation language')
+    if language == 'en':
+        return 'Empty Recovery' if kind == 'trash' else 'Delete permanently'
+    return '清空回收区' if kind == 'trash' else '永久删除'
 
 
 def asset_kind(filename):
@@ -90,7 +100,8 @@ def boolean(value):
 
 def _search_text(row):
     values = (str(row.get(k, '')) for k in ('title', 'filename', 'relative_path', 'note', 'caption', 'group'))
-    return ' '.join([*values, *row.get('tags', ()), *map(str, row.get('fields', {}).values())]).casefold()
+    automatic = row.get('auto_group', row.get('group') == '未分组' and '/' not in row.get('relative_path', ''))
+    return ' '.join([*values, *(['Ungrouped'] if automatic else []), *row.get('tags', ()), *map(str, row.get('fields', {}).values())]).casefold()
 
 
 class _SmartQuery:
@@ -245,6 +256,8 @@ class Store:
                 document TEXT NOT NULL,revision INTEGER NOT NULL,updated TEXT NOT NULL,
                 PRIMARY KEY(image_id,blob))''')
             c.execute('INSERT OR IGNORE INTO meta VALUES (?,?)', ('store_id', uid()))
+            if version == 0:
+                c.execute("INSERT OR IGNORE INTO meta VALUES ('preferences',?)", (encoded({'language': 'system'}),))
             self.store_id = c.execute('SELECT value FROM meta WHERE key=?', ('store_id',)).fetchone()[0]
 
     @contextmanager
@@ -480,6 +493,7 @@ class Store:
                 raise ValueError('upload exceeds 256 MiB; split the library')
             meta = {'source_key': 'browser:' + rel, 'root_id': 'browser', 'root_label': '页面导入',
                     'relative_path': rel, 'filename': path.name, 'title': path.stem,
+                    'auto_group': len(path.parts) == 1,
                     'group': path.parts[0] if len(path.parts) > 1 else '未分组', 'fields': {}, 'tags': [],
                     'caption': '', 'format': ext[1:].upper() or 'FILE', 'bytes': len(data), 'modified_ns': 0,
                     'asset_kind': asset_kind(path.name)}
@@ -746,10 +760,21 @@ class Store:
             c.execute('UPDATE libraries SET import_options=? WHERE id=?', (encoded(result), lid))
         return result
 
+    @staticmethod
+    def _preferences(c):
+        row = c.execute("SELECT value FROM meta WHERE key='preferences'").fetchone()
+        return {**PREFERENCE_DEFAULTS, **(json.loads(row[0]) if row else {})}
+
+    def preferences(self):
+        with self.db() as c:
+            return self._preferences(c)
+
     def set_preferences(self, values):
         if not isinstance(values, dict) or set(values) - set(PREFERENCE_DEFAULTS):
             raise ValueError('unknown workspace preference')
         for key, value in values.items():
+            if key == 'language' and value not in ('system', 'zh-CN', 'en'):
+                raise ValueError('invalid interface language')
             if key == 'thumbnail' and (type(value) is not int or not 180 <= value <= 420):
                 raise ValueError('thumbnail size must be 180–420')
             if key == 'theme' and value not in ('light', 'dark') or key == 'layout' and value not in ('grid', 'list'):
@@ -759,8 +784,8 @@ class Store:
             if key in ('inspector','annotation_expanded'):
                 boolean(value)
         with self.db() as c:
-            row = c.execute("SELECT value FROM meta WHERE key='preferences'").fetchone()
-            prefs = {**PREFERENCE_DEFAULTS, **(json.loads(row[0]) if row else {}), **values}
+            c.execute('BEGIN IMMEDIATE')
+            prefs = {**self._preferences(c), **values}
             c.execute("INSERT OR REPLACE INTO meta VALUES ('preferences',?)", (encoded(prefs),))
         return prefs
 
@@ -1127,13 +1152,13 @@ class Store:
                             'deleted_at': x['deleted_at']} for x in c.execute('SELECT * FROM images WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC')],
                 'folders': [dict(x) for x in c.execute('SELECT id,name,deleted_at FROM folders WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC')],
                 'attachments': [dict(x) for x in c.execute('SELECT id,kind,target_id,filename,deleted_at FROM attachments WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC')]}
-            preferences = c.execute("SELECT value FROM meta WHERE key='preferences'").fetchone()
+            preferences = self._preferences(c)
         # The snapshot is complete. Release the read lock before computing derived data.
         _summarize_images(images, folders, active_libraries, blob_counts)
         return {'version': VERSION, 'api_version': 1, 'store_id': self.store_id, 'libraries': libraries, 'images': images,
                 'groups': groups, 'folders': list(folders.values()), 'exports': exports, 'imports': batches, 'trash': trash,
                 'attachments': attachments,
-                'preferences': {**PREFERENCE_DEFAULTS, **(json.loads(preferences[0]) if preferences else {})}}
+                'preferences': preferences}
 
     def thumbnail(self, ident, cache):
         # Look up the live image and its current digest even for cache hits. A
@@ -1175,7 +1200,9 @@ class Store:
                     raise ValueError('export selection is unavailable; refresh and try again')
         return documents
 
-    def export(self, library_id=None, folder_id=None, include_hidden=False):
+    def export(self, library_id=None, folder_id=None, include_hidden=False, language=None):
+        if language is not None and language not in LANGUAGES:
+            raise ValueError('invalid interface language')
         with self.write_lock():
             state = self.state()
             libs = {l['id']: l for l in state['libraries']}
@@ -1186,6 +1213,14 @@ class Store:
             rows = [r for r in state['images'] if (not library_id or r['library_id'] == library_id)
                     and (not scope or scope.intersection(r['folders'] + r['smart_folders'])) and (include_hidden or not r['hidden'])]
             title = folders[folder_id] if folder_id else libs[library_id]['name'] if library_id else '全部图库'
+            # Generated filter names must not overwrite a user field with the same name.
+            field_names = {name for r in rows for name in r.get('fields', {})}
+            labels = {}
+            for key, name in (('favorite','个人收藏'), ('hidden','隐藏状态'), ('library','图库')):
+                while name in field_names:
+                    name += ' (FigNest)'
+                labels[key] = name
+                field_names.add(name)
             payload_rows, assets = [], {}
             documents = self._export_markups(rows)
             group_notes = {(g['library_id'], g['name']): g for g in state['groups']}
@@ -1198,8 +1233,8 @@ class Store:
                 meta = {k: v for k, v in r.items() if k not in ('blob', 'url', 'version_count', 'preferred_source_path')}
                 meta['markup'] = documents.get(r['id'])
                 group = group_notes.get((r['library_id'], r['group']), {})
-                row = {**meta, 'fields': {**meta.get('fields', {}), '个人收藏': '已收藏' if r['favorite'] else '未收藏',
-                                        '隐藏状态': '已隐藏' if r['hidden'] else '可见', '图库': libs[r['library_id']]['name']},
+                row = {**meta, 'fields': {**meta.get('fields', {}), labels['favorite']: '已收藏' if r['favorite'] else '未收藏',
+                                        labels['hidden']: '已隐藏' if r['hidden'] else '可见', labels['library']: libs[r['library_id']]['name']},
                        'tags': [*meta.get('tags', []), *[folders[f] for f in r['folders']],
                                 *(['★ 收藏组'] if group.get('favorite') else []), *(['来源缺失，保留副本'] if r['missing'] else [])],
                        'caption': '\n'.join(x for x in [meta.get('caption', ''),
@@ -1209,6 +1244,15 @@ class Store:
                              if attached_names.get(('image', r['id'])) else '',
                              '组别附件（请在主图库打开）：' + '、'.join(attached_names.get(('group', r['library_id'] + '::' + r['group']), []))
                              if attached_names.get(('group', r['library_id'] + '::' + r['group'])) else ''] if x)}
+                row['i18n'] = {
+                    'caption': meta.get('caption', ''), 'group_note': group.get('note', ''),
+                    'note_attachments': attached_names.get(('image', r['id']), []),
+                    'group_attachments': attached_names.get(('group', r['library_id'] + '::' + r['group']), []),
+                    'tag_count': len(meta.get('tags', [])) + len(r['folders']),
+                    'group_favorite': bool(group.get('favorite')), 'browser_root': r.get('root_id') == 'browser' and r.get('root_label') == '页面导入',
+                    'group_name': r['group'], 'group_prefix': '' if library_id else libs[r['library_id']]['name'] + ' / ',
+                    'ungrouped': r.get('auto_group', r['group'] == '未分组' and '/' not in r['relative_path'])
+                }
                 if not library_id:
                     row['group'] = libs[r['library_id']]['name'] + ' / ' + r['group']
                 payload_rows.append(row)
@@ -1217,7 +1261,9 @@ class Store:
             for r in payload_rows:
                 group_counts[r['group']] = group_counts.get(r['group'], 0) + 1
             keys = sorted({key for r in payload_rows for key in r['fields']})
-            payload = {'title': title + ' · 离线快照', 'description': '图片及收藏、分类、备注为导出时的只读快照；编辑请回到本地图库管理器。',
+            payload = {'language': language or state['preferences']['language'],
+                       'i18n': {'kind': 'library', 'title': title if folder_id or library_id else None, 'fields': labels},
+                       'title': title + ' · 离线快照', 'description': '图片及收藏、分类、备注为导出时的只读快照；编辑请回到本地图库管理器。',
                        'generated_at': now(), 'version': VERSION, 'count': len(rows), 'source_bytes': sum(r['bytes'] for r in rows),
                        'images': payload_rows, 'assets': assets, 'by_group': group_counts, 'groups': {},
                        'filters': [{'key': key, 'label': key} for key in keys]}
@@ -1229,7 +1275,7 @@ class Store:
             tools = '<style>' + (ASSETS / 'image-tools.css').read_text() + '</style>'
             for name in ('image-tools-core.js','image-tools.js'):
                 tools += '<script>' + (ASSETS / name).read_text() + '</script>'
-            path.write_text(gallery.TEMPLATE.read_text().replace('<!-- IMAGE_TOOLS -->', tools).replace('<!-- CATALOG_JSON -->', safe_json))
+            path.write_text(gallery.offline_template().replace('<!-- IMAGE_TOOLS -->', tools).replace('<!-- CATALOG_JSON -->', safe_json))
             revisions = {l['id']: l['revision'] for l in state['libraries'] if not library_id or l['id'] == library_id}
             receipt = {'id': eid, 'created': now(), 'library_id': library_id, 'folder_id': folder_id,
                        'include_hidden': bool(include_hidden), 'count': len(rows), 'path': str(path),
@@ -1291,16 +1337,24 @@ def make_server(store, port=0):
             try:
                 if path == '/':
                     page = (ASSETS / 'library.html').read_text().replace('__CSRF_TOKEN__', token)
+                    lang = store.preferences()['language']
+                    page = page.replace('__LANGUAGE__', lang if lang in ('zh-CN', 'en', 'system') else 'system')
+                    messages = (ASSETS / 'messages.json').read_text().replace('<', '\\u003c')
+                    page = page.replace('<!-- ERROR_MESSAGES -->', messages)
                     return self.send(page, 'text/html; charset=utf-8')
                 if path == '/logo.svg':
                     return self.send((ASSETS / 'logo.svg').read_bytes(), 'image/svg+xml',
                                      extra={'Content-Security-Policy': "sandbox; default-src 'none'"})
                 if path == '/logo.png':
                     return self.send((ASSETS / 'icon.png').read_bytes(), 'image/png')
-                if path in ('/workspace.css', '/workspace.js', '/workspace-core.js', '/workspace-icons.js', '/native-navigation.js', '/settings.js', '/image-tools.css', '/image-tools-core.js', '/image-tools.js'):
+                if path in ('/i18n.js', '/workspace-text.js', '/workspace.css', '/workspace.js', '/workspace-core.js', '/workspace-icons.js', '/native-navigation.js', '/settings.js', '/image-tools.css', '/image-tools-core.js', '/image-tools.js'):
                     return self.send((ASSETS / path[1:]).read_bytes(), 'text/css' if path.endswith('.css') else 'application/javascript')
                 if path == '/health':
                     return self.send(encoded({'store_id': store.store_id, 'version': VERSION, 'pid':os.getpid()}))
+                if path == '/api/language':
+                    if self.headers.get('X-Viewer-Token') != token:
+                        return self.send(encoded({'error':'token required'}),code=403)
+                    return self.send(encoded({'language':store.preferences()['language']}))
                 if path == '/api/state':
                     if self.headers.get('X-Viewer-Token') != token:
                         return self.send(encoded({'error': 'token required'}), code=403)
@@ -1390,7 +1444,7 @@ def make_server(store, port=0):
                     result = store.preview_purge(body['kind'], body.get('id'), body.get('trash_only', False))
                 elif path == '/api/purge':
                     kind = body['kind']
-                    phrase = '清空回收区' if kind == 'trash' else '永久删除'
+                    phrase = removal_phrase(kind, body.get('language', 'zh-CN'))
                     if body.get('confirm') != phrase or type(body.get('trash_only', False)) is not bool:
                         raise ValueError('permanent removal requires the displayed confirmation phrase')
                     fingerprint = body.get('fingerprint')
@@ -1612,31 +1666,34 @@ def install_launcher(store, destination):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--data', default=str(DEFAULT_DATA))
+    p = Parser()
+    t = p.text
+    p.description = t('图匣本机图库、图片标注与离线快照。', 'Manage local FigNest libraries, annotations and offline snapshots.')
+    p.add_argument('--data', default=str(DEFAULT_DATA), help=t('图库数据目录', 'library data directory'))
     sub = p.add_subparsers(dest='command', required=True)
-    for name in ('state', 'backup', 'stop'):
-        sub.add_parser(name)
-    imp = sub.add_parser('import')
+    sub.add_parser('state', help=t('读取图库状态', 'read library state'))
+    sub.add_parser('backup', help=t('备份数据库，不含原文件', 'back up the database only'))
+    sub.add_parser('stop', help=t('停止此图库的本机服务', 'stop the service for this library'))
+    imp = sub.add_parser('import', help=t('导入文件或目录', 'import from a folder or configuration'))
     inp = imp.add_mutually_exclusive_group(required=True)
-    inp.add_argument('--input')
-    inp.add_argument('--config')
-    imp.add_argument('--name')
-    imp.add_argument('--library-id')
-    imp.add_argument('--all-files', action='store_true', help='explicitly include general files; no conversion or execution')
-    imp.add_argument('--options', help='JSON file containing folder_id, tags, hierarchy, auto_export import preset')
-    ref = sub.add_parser('refresh')
-    ref.add_argument('--library-id', required=True)
-    exp = sub.add_parser('export')
-    exp.add_argument('--library-id')
-    exp.add_argument('--folder-id')
-    exp.add_argument('--include-hidden', action='store_true')
-    srv = sub.add_parser('serve')
-    srv.add_argument('--port', type=int, default=0)
-    launch_p = sub.add_parser('launch')
-    launch_p.add_argument('--no-open', action='store_true')
-    inst = sub.add_parser('install-launcher')
-    inst.add_argument('--destination', required=True)
+    inp.add_argument('--input', help=t('输入目录', 'source directory'))
+    inp.add_argument('--config', help=t('JSON 配置文件', 'JSON configuration'))
+    imp.add_argument('--name', help=t('图库名称', 'library name'))
+    imp.add_argument('--library-id', help=t('更新指定图库', 'update this library'))
+    imp.add_argument('--all-files', action='store_true', help=t('包含普通文件，不执行它们', 'include other files without executing them'))
+    imp.add_argument('--options', help=t('指定归类、标签、层级和自动导出规则的 JSON 文件', 'JSON import preset'))
+    ref = sub.add_parser('refresh', help=t('从原目录更新图库', 'refresh from the original directory'))
+    ref.add_argument('--library-id', required=True, help=t('要更新的图库 ID', 'library ID to refresh'))
+    exp = sub.add_parser('export', help=t('导出只读离线 HTML', 'export a read-only HTML snapshot'))
+    exp.add_argument('--library-id', help=t('仅导出指定图库', 'limit to this library'))
+    exp.add_argument('--folder-id', help=t('仅导出指定文件夹及下级目录', 'limit to this folder and descendants'))
+    exp.add_argument('--include-hidden', action='store_true', help=t('包含隐藏项', 'include hidden items'))
+    srv = sub.add_parser('serve', help=t('启动本机服务', 'serve on the loopback interface'))
+    srv.add_argument('--port', type=int, default=0, help=t('0 表示自动选择空闲端口', 'use 0 for an available port'))
+    launch_p = sub.add_parser('launch', help=t('启动或复用服务并在浏览器打开', 'start or reuse the service and open a browser'))
+    launch_p.add_argument('--no-open', action='store_true', help=t('不打开浏览器', 'skip opening a browser'))
+    inst = sub.add_parser('install-launcher', help=t('创建启动脚本', 'create a launcher script'))
+    inst.add_argument('--destination', required=True, help=t('启动脚本路径', 'launcher path'))
     args = p.parse_args()
     try:
         store = Store(args.data)
@@ -1646,7 +1703,7 @@ def main():
         elif args.command == 'import': result = store.import_directory(args.input, args.name, args.library_id, args.config,
             args.all_files, json.loads(Path(args.options).read_text()) if args.options else None)
         elif args.command == 'refresh': result = store.refresh(args.library_id)
-        elif args.command == 'export': result = store.export(args.library_id, args.folder_id, args.include_hidden)
+        elif args.command == 'export': result = store.export(args.library_id, args.folder_id, args.include_hidden, getattr(args, 'language', None))
         elif args.command == 'launch': result = {'url': launch(store, not args.no_open)}
         elif args.command == 'install-launcher': result = {'path': install_launcher(store, args.destination)}
         else:
@@ -1654,7 +1711,7 @@ def main():
             return
         print(encoded(result))
     except (ValueError, OSError, sqlite3.Error) as exc:
-        print(f'ERROR: {exc}', file=sys.stderr)
+        print(p.diagnostic(exc), file=sys.stderr)
         sys.exit(2)
 
 

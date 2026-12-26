@@ -5,7 +5,23 @@ let settingsQueue = Promise.resolve(),
   settingsLibraryID = '';
 const queuedImportPresets = new Map();
 const settingsLoaded = new Set();
-let settingsSession = 0;
+let settingsSession = 0,
+  settingsError = null;
+window.figNestRefreshSettingsText = () => {
+  if (settingsLoaded.has('storage')) {
+    const terms = $('storage-summary').querySelectorAll('dt');
+    const labels = [tr('素材'), tr('图库'), tr('托管文件'), tr('数据库')];
+    terms.forEach((node, i) => (node.textContent = terms.length === 1 ? tr('正在计算…') : labels[i]));
+  }
+  const status = $('settings-status');
+  if (settingsPending) status.textContent = tr('正在保存…');
+  else if (settingsError) status.textContent = pair('未保存：', 'Not saved: ') + i18n.error(settingsError);
+  else if (status.textContent) status.textContent = tr('已保存');
+};
+$('setting-language').onchange = e => {
+  const value = e.target.value;
+  saveSetting(() => chooseLanguage(value));
+};
 async function loadSettingsDetails(name) {
   if (!['storage', 'about'].includes(name) || settingsLoaded.has(name)) return;
   const session = settingsSession;
@@ -15,16 +31,16 @@ async function loadSettingsDetails(name) {
   try {
     if (name === 'storage') {
       const summary = $('storage-summary');
-      summary.replaceChildren(el('dt', '正在计算…'));
+      summary.replaceChildren(el('dt', tr('正在计算…')));
       const s = await api('storage');
       if (session !== settingsSession) return;
       $('storage-path').value = s.path;
       summary.replaceChildren();
       for (const [label, value] of [
-        ['素材', s.assets],
-        ['图库', s.libraries],
-        ['托管文件', bytes(s.managed_bytes)],
-        ['数据库', bytes(s.database_bytes)],
+        [tr('素材'), s.assets],
+        [tr('图库'), s.libraries],
+        [tr('托管文件'), bytes(s.managed_bytes)],
+        [tr('数据库'), bytes(s.database_bytes)],
       ])
         summary.append(el('dt', label), el('dd', String(value)));
     } else {
@@ -37,7 +53,8 @@ async function loadSettingsDetails(name) {
     if (session !== settingsSession) return;
     settingsLoaded.delete(name);
     if (name === 'storage') $('storage-summary').replaceChildren();
-    $('settings-status').textContent = error.message;
+    settingsError = error;
+    $('settings-status').textContent = i18n.error(error);
   } finally {
     if (session === settingsSession) pane.setAttribute('aria-busy', 'false');
   }
@@ -54,17 +71,19 @@ function settingsTab(name) {
 function saveSetting(action) {
   settingsPending++;
   settingsFailure = false;
-  $('settings-status').textContent = '正在保存…';
+  settingsError = null;
+  $('settings-status').textContent = tr('正在保存…');
   const task = settingsQueue.then(action);
   settingsQueue = task
     .catch(error => {
       settingsFailure = true;
-      $('settings-status').textContent = '未保存：' + error.message;
+      settingsError = error;
+      $('settings-status').textContent = pair('未保存：', 'Not saved: ') + error.message;
       toast(error.message, true);
     })
     .finally(() => {
       settingsPending--;
-      if (!settingsPending && !settingsFailure) $('settings-status').textContent = '已保存';
+      if (!settingsPending && !settingsFailure) $('settings-status').textContent = tr('已保存');
     });
   return settingsQueue;
 }
@@ -74,7 +93,7 @@ function fillSettingsLibrary() {
     o = l?.import_options || {};
   $('setting-library-options').hidden = !l;
   $('setting-import-empty').hidden = !!l;
-  options($('setting-folder'), [['', '不指定'], ...manualOptions()], o.folder_id || '');
+  options($('setting-folder'), [['', tr('不指定')], ...manualOptions()], o.folder_id || '');
   $('setting-tags').value = (o.tags || []).join(', ');
   $('setting-hierarchy').checked = !!o.hierarchy;
   $('setting-auto-export').checked = o.auto_export !== false;
@@ -113,6 +132,7 @@ async function openSettings() {
   settingsLoaded.clear();
   $('storage-path').value = '';
   const prefs = db.preferences;
+  $('setting-language').value = i18n.preference;
   $('setting-theme').value = prefs.theme || 'light';
   $('setting-layout').value = prefs.layout || 'grid';
   $('setting-sort').value = prefs.sort || 'name';
@@ -128,6 +148,7 @@ async function openSettings() {
   fillSettingsLibrary();
   $('settings-status').textContent = '';
   settingsFailure = false;
+  settingsError = null;
   settingsTab('display');
   dialog.showModal();
 }
@@ -179,7 +200,7 @@ async function closeSettings() {
   document.activeElement?.blur();
   await settingsQueue;
   $('settings-dialog').close();
-  if (settingsFailure) toast('部分更改未保存，可重新打开设置重试', true);
+  if (settingsFailure) toast(tr('部分更改未保存，可重新打开设置重试'), true);
 }
 bind('settings-done', closeSettings);
 $('settings-dialog').addEventListener('cancel', e => {

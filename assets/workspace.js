@@ -73,15 +73,30 @@ window.figNestImageEdits = {
     return !imageEditors.some(e => e.dirty());
   },
 };
-const labels = {
-  edition: '图包版本',
-  composition: '组成／谱系',
-  metric: '指标',
-  force_scope: '力范围',
-  time_scope: '采样窗口',
-  actual_e_label: '实际 E 数量',
+const { tr } = FigNestText;
+const i18n = FigNestI18n;
+const { pair, fieldLabel } = i18n;
+const kinds = {
+  get image() {
+    return tr('图片');
+  },
+  get document() {
+    return tr('文档');
+  },
+  get video() {
+    return tr('视频');
+  },
+  get audio() {
+    return tr('音频');
+  },
+  get file() {
+    return tr('其他文件');
+  },
 };
-const kinds = { image: '图片', document: '文档', video: '视频', audio: '音频', file: '其他文件' };
+const localizeTemplate = FigNestText.bindTemplate(document);
+const initialLanguage = document.documentElement.dataset.language;
+i18n.setLanguage(i18n.valid(initialLanguage) ? initialLanguage : 'system');
+localizeTemplate();
 const icon = window.figNestIcon;
 for (const control of document.querySelectorAll('[data-icon]')) control.prepend(icon(control.dataset.icon));
 function tool(name, title, fn, cls = '', showLabel = false) {
@@ -101,10 +116,226 @@ function setAttr(node, key, value) {
 let index = core.createBrowseIndex(db),
   loadVersion = 0,
   preferencesQueue = Promise.resolve();
+// A locale change is a presentation update. Never rewrite the library values used by
+// filters or recreate the image editors (including pending text and undo histories).
+let languageVersion = 0,
+  languagePending = 0,
+  applyingSnapshot = false,
+  nativeLanguage,
+  automaticGroups = new Set();
+let confirmedLanguage = i18n.preference;
+const colon = () => pair('：', ': ');
+function quantity(n, unit, one, many = one + 's') {
+  return String(n) + ' ' + pair(unit, n === 1 ? one : many);
+}
+const assetCount = n => quantity(n, '份素材', 'asset');
+const libraryCount = n => quantity(n, '个图库', 'library', 'libraries');
+const itemCount = n => quantity(n, '项', 'item');
+const comparisonTitle = n => pair('{n} 图对比', 'Compare {n} images', { n });
+const isAutomaticGroup = core.isAutomaticGroup;
+function groupName(row) {
+  return isAutomaticGroup(row) ? pair('未分组', 'Ungrouped') : row.group;
+}
+function groupLabel(name, lid = view.library) {
+  const auto = lid ? automaticGroups.has(lid) : automaticGroups.size > 0;
+  return name === '未分组' && auto ? pair('未分组', 'Ungrouped') : name;
+}
+function sourceLabel(row) {
+  return row.root_id === 'browser' && row.root_label === '页面导入' ? pair('页面导入', 'Browser import') : row.root_label;
+}
+function syncLanguageInputs() {
+  for (const id of ['setting-language', 'language', 'viewer-language']) $(id).value = i18n.preference;
+  for (const id of ['language-code', 'viewer-language-code']) setText($(id), pair('中', 'EN'));
+  const handler = window.webkit?.messageHandlers?.figNestLanguage;
+  if (db.version && handler && nativeLanguage !== i18n.language) {
+    handler.postMessage(i18n.language);
+    nativeLanguage = i18n.language;
+  }
+}
+function applyLoadedLanguage(atStart, refresh = false) {
+  if (!languagePending && atStart === languageVersion) {
+    const value = db.preferences.language;
+    confirmedLanguage = i18n.valid(value) ? value : 'system';
+    applyingSnapshot = !refresh;
+    try {
+      i18n.setLanguage(confirmedLanguage);
+    } finally {
+      applyingSnapshot = false;
+    }
+  } else db.preferences.language = confirmedLanguage;
+  syncLanguageInputs();
+}
+function chooseLanguage(value) {
+  if (!i18n.valid(value) || value === i18n.preference) return Promise.resolve();
+  const generation = ++languageVersion;
+  languagePending++;
+  i18n.setLanguage(value);
+  const task = preference({ language: value });
+  return task
+    .then(
+      () => {
+        confirmedLanguage = db.preferences.language;
+      },
+      error => {
+        if (generation === languageVersion) {
+          i18n.setLanguage(confirmedLanguage);
+          db.preferences.language = confirmedLanguage;
+          syncLanguageInputs();
+        }
+        throw error;
+      }
+    )
+    .finally(() => {
+      languagePending--;
+    });
+}
+// Other clients share the store, but never require a background polling timer.
+let focusRequest = 0;
+async function refreshLanguageOnFocus() {
+  if (!db.version || languagePending || document.hidden) return;
+  const atStart = languageVersion,
+    request = ++focusRequest;
+  try {
+    const { language } = await api('language');
+    if (request !== focusRequest || atStart !== languageVersion || languagePending || !i18n.valid(language)) return;
+    confirmedLanguage = db.preferences.language = language;
+    i18n.setLanguage(language);
+  } catch {
+    /* A disconnected service is reported by the next explicit library action. */
+  }
+}
+let languageUpdateFrame = null;
+function scheduleLanguageCheck() {
+  if (!document.hidden && languageUpdateFrame === null)
+    languageUpdateFrame = requestAnimationFrame(() => {
+      languageUpdateFrame = null;
+      refreshLanguageOnFocus();
+    });
+}
+window.addEventListener('focus', scheduleLanguageCheck);
+document.addEventListener('visibilitychange', scheduleLanguageCheck);
+for (const id of ['language', 'viewer-language'])
+  $(id).onchange = e => {
+    chooseLanguage(e.target.value).catch(error => toast(i18n.error(error), true));
+  };
+function translateViewer() {
+  $('viewer-layout').title = tr('自动按图片比例选择布局，也可以手动指定列数。');
+  $('viewer-link-label').title = tr('按图片相对位置和放大倍数联动；像素测距仍按各自图片计算。');
+  if (!$('viewer').open || !previewRows.length) return;
+  const many = previewRows.length > 1;
+  const title = many ? comparisonTitle(previewRows.length) : previewRows[0].title;
+  setText($('viewer-title'), title);
+  $('viewer-title').title = title;
+  const original = $('viewer-size').dataset.original === 'true';
+  setText(
+    $('viewer-size'),
+    many ? (original ? tr('全部适应窗口') : tr('全部原始尺寸')) : original ? tr('适应窗口') : tr('原始尺寸')
+  );
+  setText($('viewer-fullscreen'), $('viewer').classList.contains('fill-window') ? tr('恢复窗口') : tr('铺满窗口'));
+  for (const option of $('viewer-layout').options) {
+    setText(
+      option,
+      option.value === 'auto' ? tr('自动布局') : option.value === '2' && previewRows.length > 2 ? tr('两列') : tr('一行')
+    );
+  }
+  for (const [i, panel] of [...$('viewer-grid').children].entries()) {
+    const row = previewRows[i];
+    if (many) {
+      setText(panel.querySelector('.panel-current'), tr('当前操作'));
+      setText(panel.querySelector('.panel-heading button'), tr('单独查看'));
+    }
+    const path = panel.querySelector('.viewer-source span');
+    setText(path, groupName(row) + ' · ' + row.relative_path);
+    path.title = path.textContent;
+    setText(panel.querySelector('.viewer-source a'), tr('原文件'));
+    if (!core.isImage(row)) {
+      setText(panel.querySelector('p'), tr('此格式可下载或在 Finder 打开。'));
+      setText(panel.querySelector('.generic-file small'), kinds[row.asset_kind] || tr('文件'));
+    }
+  }
+  buildViewerTools();
+  updateViewerState();
+  const failure = $('markup-leave-error');
+  if (!failure.hidden && failure.lastError)
+    setText(failure, failure.lastError.localizedMessage?.() ?? i18n.error(failure.lastError));
+}
+function translateOpenForms() {
+  const first = (id, text) => {
+    const option = $(id).options[0];
+    if (option && option.value === '') setText(option, text);
+  };
+  first('setting-folder', tr('不指定'));
+  if ($('folder-dialog').open) {
+    setText(
+      $('folder-title'),
+      folderEdit.kind === 'smart'
+        ? folderEdit.id
+          ? tr('编辑智能文件夹')
+          : tr('新建智能文件夹')
+        : folderEdit.id
+          ? tr('编辑文件夹')
+          : tr('新建文件夹')
+    );
+    first('folder-parent', tr('顶层'));
+    first('smart-library', tr('全部图库'));
+    showInheritedQuery(folderEdit.query);
+  }
+  if ($('tags-dialog').open)
+    setText(
+      $('tags-title'),
+      tagIds.length > 1 ? pair('编辑 {n} 份素材的标签', 'Edit tags for {n} assets', { n: tagIds.length }) : tr('编辑标签')
+    );
+  if ($('note-dialog').open) {
+    if (noteTarget.group) setText($('note-title'), groupLabel(noteTarget.group.name, noteTarget.group.library_id));
+    renderAttachments();
+    if (busyNote) setNoteBusy(true);
+    renderAttachmentProgress();
+  }
+  if ($('organize-dialog').open) {
+    renderOrganize();
+    refreshOrganizeStatus();
+  }
+  if ($('delete-dialog').open) refreshDelete(deleteTargets);
+  if ($('purge-dialog').open) refreshPurge();
+  if ($('import-dialog').open) {
+    first('import-target', tr('新建图库'));
+    first('import-folder', tr('不指定'));
+    if ($('import-name').dataset.defaultName) $('import-name').value = tr('新图库');
+    showFileSummary(uploadFiles);
+    refreshImportProgress();
+  }
+  if ($('export-dialog').open) {
+    first('export-library', tr('全部图库'));
+    first('export-folder', tr('全部文件夹'));
+    exportCount(true);
+    renderExportResult();
+  }
+  if ($('settings-dialog').open) window.figNestRefreshSettingsText?.();
+}
+window.addEventListener('fignest:language', event => {
+  syncLanguageInputs();
+  if (event.detail.previous === i18n.language) return;
+  localizeTemplate();
+  if (!$('context-menu').hidden) closeMenu();
+  $('toast').hidden = true;
+  $('inspector')._snapshot = null;
+  if (db.version && !applyingSnapshot) {
+    const main = $('main'),
+      scroll = main.scrollTop;
+    const fromCard = document.activeElement?.closest('.asset-card')?.dataset.id;
+    render();
+    main.scrollTop = scroll;
+    if (fromCard) focusAsset(fromCard);
+  }
+  translateViewer();
+  translateOpenForms();
+});
+syncLanguageInputs();
+
 const image = id => index.byID.get(id),
   lib = id => index.byLibrary.get(id),
   folder = id => index.byFolder.get(id);
-const dates = s => (s ? new Date(s).toLocaleString() : '');
+const dates = s => (s ? new Date(s).toLocaleString(i18n.language) : '');
 const bytes = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? (n / 1024).toFixed(0) + ' KB' : n + ' B');
 const tags = s => [
   ...new Set(
@@ -129,9 +360,13 @@ async function api(path, body) {
     method: body === undefined ? 'GET' : 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Viewer-Token': viewerToken },
     body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch(error => {
+    throw i18n.localizedError(error);
   });
-  const r = await response.json();
-  if (!response.ok) throw Error(r.error || '请求失败');
+  const r = await response.json().catch(() => {
+    throw i18n.localizedError('invalid server response');
+  });
+  if (!response.ok) throw i18n.localizedError(r.error || tr('请求失败'));
   return r;
 }
 function button(title, fn, cls) {
@@ -140,7 +375,7 @@ function button(title, fn, cls) {
     try {
       await fn(e);
     } catch (error) {
-      toast(error.message, true);
+      toast(error.localizedMessage?.() ?? i18n.error(error), true);
     }
   };
   return b;
@@ -176,11 +411,15 @@ function validScope(v) {
   return (!v.folder || folder(v.folder)) && (!v.library || lib(v.library)) && (!v.onlySelected || selected.size);
 }
 async function load() {
-  const request = ++loadVersion;
+  const request = ++loadVersion,
+    languageAtStart = languageVersion;
   const next = await api('state');
   if (request !== loadVersion) return;
   db = next;
+  applyLoadedLanguage(languageAtStart);
   index = core.createBrowseIndex(db);
+  automaticGroups = new Set(db.images.filter(isAutomaticGroup).map(r => r.library_id));
+  for (const row of db.images) if (row.group === '未分组' && !isAutomaticGroup(row)) automaticGroups.delete(row.library_id);
   lastResults = matchingIDs = null;
   selected = new Set([...selected].filter(id => image(id)));
   if (!image(inspected)) inspected = '';
@@ -204,6 +443,7 @@ function preference(patch) {
   // replace the newest choice. Style-only changes never rebuild the grid.
   const task = preferencesQueue.then(async () => {
     db.preferences = await api('preferences', patch);
+    if (!('language' in patch) && !languagePending) applyLoadedLanguage(languageVersion, true);
     const prefs = db.preferences;
     if ('annotation_expanded' in patch) imageEditors.forEach(e => e.setDefaultExpanded(prefs.annotation_expanded));
     applyAppearance();
@@ -308,17 +548,21 @@ function empty(title, action) {
 }
 function browseScope() {
   return view.onlySelected
-    ? '已选素材'
+    ? tr('已选素材')
     : view.folder
-      ? '文件夹 · ' + (folder(view.folder)?.path || '')
+      ? tr('文件夹') + ' · ' + (folder(view.folder)?.path || '')
       : view.library
-        ? '图库 · ' + (lib(view.library)?.name || '')
-        : { favorites: '收藏', hidden: '已隐藏', unfiled: '未分类', duplicates: '重复内容' }[view.mode] || '全部素材';
+        ? tr('图库') + ' · ' + (lib(view.library)?.name || '')
+        : { favorites: tr('收藏'), hidden: tr('已隐藏'), unfiled: tr('未分类'), duplicates: tr('重复内容') }[view.mode] ||
+          tr('全部素材');
 }
 function updateSearchScope() {
   const input = $('global-search');
-  input.placeholder = '搜索' + browseScope() + '、标签和备注';
-  input.title = '在' + browseScope() + '中搜索';
+  const scope = browseScope();
+  const target = view.folder ? folder(view.folder)?.name : view.library ? lib(view.library)?.name : '';
+  input.placeholder =
+    i18n.language === 'en' ? (target ? 'Search ' + target : 'Search assets, tags and notes') : '搜索' + scope + '、标签和备注';
+  input.title = pair('在{scope}中搜索', 'Search within {scope}', { scope: target || scope });
 }
 function clearBrowseFilters() {
   view = { ...view, search: '', kind: '', group: '', tag: '', filters: {}, page: 1 };
@@ -337,19 +581,19 @@ function renderBrowseSummary(rows) {
   const summary = $('browse-summary');
   if (!summary) return;
   summary.replaceChildren();
-  setText($('result-count'), rows.length + ' 份素材');
+  setText($('result-count'), assetCount(rows.length));
   const tokens = core.activeFilters(view);
   for (const token of tokens) {
     const label =
       token.kind === 'search'
-        ? '关键词：' + token.value
+        ? tr('关键词') + colon() + token.value
         : token.kind === 'kind'
           ? kinds[token.value]
           : token.kind === 'group'
-            ? '组别：' + token.value
+            ? tr('组别') + colon() + groupLabel(token.value)
             : token.kind === 'tag'
-              ? '标签：' + token.value
-              : (Object.hasOwn(labels, token.key) ? labels[token.key] : token.key) + '：' + (token.value ?? '缺少此项');
+              ? tr('标签') + colon() + token.value
+              : fieldLabel(token.key) + colon() + (token.value ?? tr('缺少此项'));
     const b = button(
       label,
       () => {
@@ -362,24 +606,24 @@ function renderBrowseSummary(rows) {
       'active-filter'
     );
     b.append(icon('close'));
-    b.title = '移除' + label;
-    b.setAttribute('aria-label', '移除筛选 ' + label);
+    b.title = pair('移除{label}', 'Remove {label}', { label });
+    b.setAttribute('aria-label', pair('移除筛选 {label}', 'Remove filter {label}', { label }));
     summary.append(b);
   }
-  if (tokens.length > 1) summary.append(button('清除全部筛选', clearBrowseFilters, 'clear-filter'));
+  if (tokens.length > 1) summary.append(button(tr('清除全部筛选'), clearBrowseFilters, 'clear-filter'));
   if (tokens.length && core.canSaveBrowse(view))
-    summary.append(tool('save', '保存筛选', saveCurrentSearch, 'save-filter', true));
+    summary.append(tool('save', tr('保存筛选'), saveCurrentSearch, 'save-filter', true));
   const savePanel = $('save-filter-panel');
   if (savePanel) savePanel.hidden = !core.canSaveBrowse(view) || !!tokens.length;
   const filterCount = tokens.filter(t => ['kind', 'field', 'tag'].includes(t.kind)).length;
   $('filter-toggle').classList.toggle('applied', filterCount > 0);
-  setText($('filter-toggle').querySelector('span'), '筛选' + (filterCount ? ' · ' + filterCount : ''));
-  $('filter-toggle').setAttribute('aria-label', '筛选');
+  setText($('filter-toggle').querySelector('span'), tr('筛选') + (filterCount ? ' · ' + filterCount : ''));
+  $('filter-toggle').setAttribute('aria-label', tr('筛选'));
 }
 function picture(r, original = false) {
   if (!core.isImage(r)) {
     const n = el('div', undefined, 'generic-file');
-    n.append(icon('file'), el('strong', r.format || 'FILE'), el('small', kinds[r.asset_kind] || '文件'));
+    n.append(icon('file'), el('strong', r.format || 'FILE'), el('small', kinds[r.asset_kind] || tr('文件')));
     return n;
   }
   const im = el('img');
@@ -393,7 +637,7 @@ function picture(r, original = false) {
       im.src = source;
       return;
     }
-    im.alt = '无法预览：' + r.filename;
+    im.alt = pair('无法预览：{file}', 'Preview unavailable: {file}', { file: r.filename });
   };
   im.src = !original && /^(PNG|JPE?G|WEBP|GIF|BMP)$/i.test(r.format) ? source + '&thumb=1' : source;
   return im;
@@ -420,11 +664,11 @@ function nav() {
     list.append(heading);
   }
   const counts = index.counts;
-  item('图库概览', 'home', db.libraries.length, view.mode === 'home', () => go('home'));
-  item('全部素材', 'grid', counts.all, view.mode === 'all' && !view.onlySelected, () => go('all'));
-  item('收藏', 'star', counts.favorites, view.mode === 'favorites', () => go('favorites'));
-  item('未分类', 'unfiled', counts.unfiled, view.mode === 'unfiled', () => go('unfiled'));
-  section('图库', () => openImport(), '导入新图库');
+  item(tr('图库概览'), 'home', db.libraries.length, view.mode === 'home', () => go('home'));
+  item(tr('全部素材'), 'grid', counts.all, view.mode === 'all' && !view.onlySelected, () => go('all'));
+  item(tr('收藏'), 'star', counts.favorites, view.mode === 'favorites', () => go('favorites'));
+  item(tr('未分类'), 'unfiled', counts.unfiled, view.mode === 'unfiled', () => go('unfiled'));
+  section(pair('图库', 'Libraries'), () => openImport(), tr('导入新图库'));
   for (const l of db.libraries) {
     const b = item(
       l.name,
@@ -438,16 +682,16 @@ function nav() {
     b.oncontextmenu = e => libraryMenu(l, e);
   }
   section(
-    '文件夹',
+    pair('文件夹', 'Folders'),
     e =>
       menu(
         [
-          ['新建文件夹', () => openFolder()],
-          ['新建智能文件夹', () => openFolder(null, '', 'smart')],
+          [tr('新建文件夹'), () => openFolder()],
+          [tr('新建智能文件夹'), () => openFolder(null, '', 'smart')],
         ],
         e
       ),
-    '新建文件夹或智能文件夹'
+    tr('新建文件夹或智能文件夹')
   );
   const children = new Map();
   for (const f of db.folders) {
@@ -465,7 +709,7 @@ function nav() {
       const closed = collapsed.has(f.id);
       const toggle = tool(
         closed ? 'forward' : 'down',
-        (closed ? '展开 ' : '折叠 ') + f.name,
+        pair(closed ? '展开 {name}' : '折叠 {name}', closed ? 'Expand {name}' : 'Collapse {name}', { name: f.name }),
         () => {
           if (closed) collapsed.delete(f.id);
           else collapsed.add(f.id);
@@ -498,14 +742,14 @@ function nav() {
     folderDrop(b, f);
     list.append(row);
   }
-  if (!db.folders.length) list.append(button('新建文件夹', () => openFolder(), 'sidebar-empty'));
-  section('管理');
-  item('收藏组别', 'groups', db.groups.filter(g => g.favorite).length, view.mode === 'groups', () => go('groups'));
-  item('重复内容', 'duplicates', counts.duplicates, view.mode === 'duplicates', () => go('duplicates'));
-  item('已隐藏', 'hidden', counts.hidden, view.mode === 'hidden', () => go('hidden'));
-  item('导入与导出', 'history', null, view.mode === 'history', () => go('history'));
+  if (!db.folders.length) list.append(button(tr('新建文件夹'), () => openFolder(), 'sidebar-empty'));
+  section(tr('管理'));
+  item(tr('收藏组别'), 'groups', db.groups.filter(g => g.favorite).length, view.mode === 'groups', () => go('groups'));
+  item(tr('重复内容'), 'duplicates', counts.duplicates, view.mode === 'duplicates', () => go('duplicates'));
+  item(tr('已隐藏'), 'hidden', counts.hidden, view.mode === 'hidden', () => go('hidden'));
+  item(tr('导入与导出'), 'history', null, view.mode === 'history', () => go('history'));
   item(
-    '回收区',
+    tr('回收区'),
     'trash',
     Object.values(db.trash).reduce((s, a) => s + a.length, 0),
     view.mode === 'trash',
@@ -551,7 +795,7 @@ function syncPanels() {
   $('sidebar').classList.toggle('expanded', narrow && mobileNavOpen);
   setAttr($('mobile-nav-toggle'), 'aria-expanded', !$('sidebar').hidden);
   $('drawer-shade').hidden = !drawer;
-  $('drawer-shade').title = mobileNavOpen ? '关闭导航' : '关闭详情';
+  $('drawer-shade').title = mobileNavOpen ? tr('关闭导航') : tr('关闭详情');
   for (const n of [$('main'), $('selection-bar'), document.querySelector('.appbar')]) n.inert = drawer;
   $('inspector').hidden = !show;
   $('sidebar').inert = !!(show && inspectorFlyout);
@@ -593,23 +837,26 @@ function render() {
 function renderHome(c) {
   if (!db.libraries.length) {
     const start = empty(
-      '导入第一批素材',
-      tool('plus', '导入素材', () => openImport(), 'primary', true)
+      tr('导入第一批素材'),
+      tool('plus', tr('导入素材'), () => openImport(), 'primary', true)
     );
     start.classList.add('welcome');
     start.prepend(icon('home'));
-    start.querySelector('strong').after(el('p', '将文件或文件夹拖到这里，原文件保留在原处。'));
+    start.querySelector('strong').after(el('p', tr('将文件或文件夹拖到这里，原文件保留在原处。')));
     c.append(start);
     return;
   }
-  const h = headline('图库概览', db.libraries.length + ' 个图库 · ' + index.counts.all + ' 份可见素材');
-  h.append(button('浏览全部', () => go('all'), 'browse-all'));
+  const h = headline(
+    tr('图库概览'),
+    libraryCount(db.libraries.length) + ' · ' + quantity(index.counts.all, '份可见素材', 'visible asset')
+  );
+  h.append(button(tr('浏览全部'), () => go('all'), 'browse-all'));
   c.append(h);
   const grid = el('div', undefined, 'library-grid');
   for (const l of db.libraries) {
     const card = el('section', undefined, 'library-card'),
       cover = button('', () => go('library', l.id), 'library-cover');
-    cover.setAttribute('aria-label', '打开 ' + l.name);
+    cover.setAttribute('aria-label', pair('打开 {name}', 'Open {name}', { name: l.name }));
     const covers = index.covers.get(l.id) || [];
     for (const r of covers) cover.append(picture(r));
     if (!covers.length) cover.append(icon('library'));
@@ -620,14 +867,18 @@ function renderHome(c) {
     title.title = l.name;
     heading.append(
       title,
-      tool('more', l.name + ' 的更多操作', e => libraryMenu(l, e))
+      tool('more', pair('{name} 的更多操作', 'More actions for {name}', { name: l.name }), e => libraryMenu(l, e))
     );
     const details = el('div', undefined, 'library-details');
     details.append(
-      el('span', l.count - (l.hidden_count || 0) + ' 份素材' + (l.hidden_count ? ' · 隐藏 ' + l.hidden_count : ''))
+      el(
+        'span',
+        assetCount(l.count - (l.hidden_count || 0)) +
+          (l.hidden_count ? pair(' · 隐藏 {n}', ' · {n} hidden', { n: l.hidden_count }) : '')
+      )
     );
-    if (l.latest_export && l.export_stale) details.append(el('span', '快照待更新', 'tag'));
-    else details.append(el('time', new Date(l.updated).toLocaleDateString()));
+    if (l.latest_export && l.export_stale) details.append(el('span', tr('快照待更新'), 'tag'));
+    else details.append(el('time', new Date(l.updated).toLocaleDateString(i18n.language)));
     body.append(heading, details);
     card.append(cover, body);
     card.oncontextmenu = e => libraryMenu(l, e);
@@ -636,7 +887,7 @@ function renderHome(c) {
   c.append(grid);
   const recent = index.results(newView('all'), 'updated', selected).slice(0, 6);
   if (recent.length) {
-    c.append(el('h3', '最近更新', 'recent-title'));
+    c.append(el('h3', tr('最近更新'), 'recent-title'));
     const list = el('div', undefined, 'recent-list');
     for (const r of recent) {
       const row = button('', () => openViewer([r], [], 'auto', recent), 'recent-row');
@@ -668,7 +919,7 @@ function renderImages(c) {
     }
     if (chain.length > 1) {
       const crumbs = el('div', undefined, 'breadcrumbs');
-      crumbs.append(button('全部素材', () => go('all')));
+      crumbs.append(button(tr('全部素材'), () => go('all')));
       for (const f of chain.slice(-4, -1))
         crumbs.append(
           icon('forward'),
@@ -678,28 +929,33 @@ function renderImages(c) {
     }
   }
   const title = view.onlySelected
-    ? '已选素材'
+    ? tr('已选素材')
     : view.library
       ? lib(view.library)?.name
       : view.folder
         ? folder(view.folder)?.name
-        : { all: '全部素材', favorites: '收藏', unfiled: '未分类', duplicates: '重复内容', hidden: '已隐藏' }[view.mode] ||
-          '素材';
+        : {
+            all: tr('全部素材'),
+            favorites: tr('收藏'),
+            unfiled: tr('未分类'),
+            duplicates: tr('重复内容'),
+            hidden: tr('已隐藏'),
+          }[view.mode] || tr('素材');
   const h = headline(title),
     count = el('span', '', 'result-count');
   h.classList.add('browse-heading');
   count.id = 'result-count';
   count.setAttribute('role', 'status');
   h.firstElementChild.append(count);
-  if (view.folder) h.firstElementChild.append(tool('more', '文件夹操作', e => folderMenu(folder(view.folder), e)));
-  if (view.library) h.firstElementChild.append(tool('more', '图库操作', e => libraryMenu(lib(view.library), e)));
+  if (view.folder) h.firstElementChild.append(tool('more', tr('文件夹操作'), e => folderMenu(folder(view.folder), e)));
+  if (view.library) h.firstElementChild.append(tool('more', tr('图库操作'), e => libraryMenu(lib(view.library), e)));
   const controls = el('div', undefined, 'browse-controls'),
     seg = el('div', undefined, 'segmented');
   seg.setAttribute('role', 'group');
-  seg.setAttribute('aria-label', '浏览布局');
+  seg.setAttribute('aria-label', tr('浏览布局'));
   for (const [value, label] of [
-    ['grid', '网格'],
-    ['list', '列表'],
+    ['grid', tr('网格')],
+    ['list', tr('列表')],
   ]) {
     const b = tool(value, label, () => preference({ layout: value }));
     b.dataset.layout = value;
@@ -707,27 +963,27 @@ function renderImages(c) {
   }
   const range = el('input');
   Object.assign(range, { type: 'range', min: 180, max: 420, step: 20, className: 'size-range' });
-  range.setAttribute('aria-label', '缩略图大小');
-  range.title = '缩略图大小';
+  range.setAttribute('aria-label', tr('缩略图大小'));
+  range.title = tr('缩略图大小');
   range.oninput = () => document.documentElement.style.setProperty('--thumb', range.value + 'px');
   range.onchange = () => preference({ thumbnail: Number(range.value) }).catch(error => toast(error.message, true));
   const sort = el('select');
-  sort.setAttribute('aria-label', '排序');
+  sort.setAttribute('aria-label', tr('排序'));
   sort.id = 'browse-sort';
   options(
     sort,
     [
-      ['name', '名称 ↑'],
-      ['updated', '最近更新'],
-      ['size', '文件大小'],
-      ['kind', '文件类型'],
+      ['name', tr('名称 ↑')],
+      ['updated', tr('最近更新')],
+      ['size', tr('文件大小')],
+      ['kind', tr('文件类型')],
     ],
     db.preferences.sort
   );
   sort.onchange = () => preference({ sort: sort.value }).catch(error => toast(error.message, true));
   const filterButton = tool(
     'filter',
-    '筛选',
+    tr('筛选'),
     () => {
       filtersOpen = !filtersOpen;
       setAttr(filterButton, 'aria-expanded', filtersOpen);
@@ -741,7 +997,7 @@ function renderImages(c) {
   filterButton.id = 'filter-toggle';
   filterButton.setAttribute('aria-expanded', String(filtersOpen));
   filterButton.setAttribute('aria-controls', 'filter-panel');
-  const detail = tool('detail', '详情', toggleInspector);
+  const detail = tool('detail', tr('详情'), toggleInspector);
   detail.id = 'details-toggle';
   detail.setAttribute('aria-controls', 'inspector');
   controls.append(seg, range, sort, filterButton, detail);
@@ -783,7 +1039,7 @@ function renderFilterPanel() {
       s = el('select');
     s.setAttribute('aria-label', label);
     s.title = label;
-    options(s, [['', '全部'], ...entries], value || '');
+    options(s, [['', tr('全部')], ...entries], value || '');
     s.onchange = () => {
       change(s.value);
       view.page = 1;
@@ -794,14 +1050,14 @@ function renderFilterPanel() {
   }
   if (facets.kinds.size > 1 || view.kind)
     add(
-      '素材类型',
+      tr('素材类型'),
       [...facets.kinds].map(([id, n]) => [id, kinds[id] + ' (' + n + ')']),
       view.kind,
       value => (view.kind = value)
     );
   if (facets.tags.size || view.tag)
     add(
-      '标签',
+      tr('标签'),
       [...facets.tags].sort(([a], [b]) => a.localeCompare(b)).map(([id, n]) => [id, id + ' (' + n + ')']),
       view.tag,
       value => (view.tag = value)
@@ -810,11 +1066,11 @@ function renderFilterPanel() {
     const has = Object.hasOwn(view.filters, key);
     if (values.length < 2 && !has) continue;
     // Option indices keep a missing field distinct from all user-provided strings.
-    const label = Object.hasOwn(labels, key) ? labels[key] : key;
+    const label = fieldLabel(key);
     const current = has ? values.indexOf(view.filters[key]) : -1;
     add(
       label,
-      values.map((v, i) => [String(i), v ?? '缺少此项']),
+      values.map((v, i) => [String(i), v ?? tr('缺少此项')]),
       current < 0 ? '' : String(current),
       value => {
         if (!value) delete view.filters[key];
@@ -822,8 +1078,8 @@ function renderFilterPanel() {
       }
     );
   }
-  if (!panel.children.length) panel.append(el('span', '当前范围没有可细分的类型、标签或参数。', 'muted'));
-  const save = tool('save', '保存为智能文件夹', saveCurrentSearch, '', true);
+  if (!panel.children.length) panel.append(el('span', tr('当前范围没有可细分的类型、标签或参数。'), 'muted'));
+  const save = tool('save', tr('保存为智能文件夹'), saveCurrentSearch, '', true);
   save.id = 'save-filter-panel';
   save.hidden = !core.canSaveBrowse(view) || core.activeFilters(view).length > 0;
   panel.append(save);
@@ -834,7 +1090,7 @@ function renderGroupsFilter(c) {
   if (!names.size || (names.size === 1 && !view.library && !view.group)) return;
   const groups = el('div', undefined, 'groups');
   groups.setAttribute('role', 'group');
-  groups.setAttribute('aria-label', '素材组别');
+  groups.setAttribute('aria-label', tr('素材组别'));
   function select(name) {
     view.group = name;
     view.page = 1;
@@ -845,17 +1101,17 @@ function renderGroupsFilter(c) {
   }
   if (names.size > 8) {
     const picker = el('select');
-    picker.setAttribute('aria-label', '组别');
-    options(picker, [['', '全部组别'], ...Array.from(names, g => [g, g])], view.group);
+    picker.setAttribute('aria-label', tr('组别'));
+    options(picker, [['', tr('全部组别')], ...Array.from(names, g => [g, groupLabel(g)])], view.group);
     picker.onchange = () => select(picker.value);
     groups.append(picker);
   } else {
     for (const name of ['', ...names]) {
       if (names.size === 1 && !name && !view.group) continue;
-      const b = button(name || '全部组别', () => select(name), 'group-chip');
+      const b = button(groupLabel(name) || tr('全部组别'), () => select(name), 'group-chip');
       b.dataset.group = name;
       b.setAttribute('aria-pressed', String(view.group === name));
-      b.title = name || '全部组别';
+      b.title = groupLabel(name) || tr('全部组别');
       if (name && view.library) b.oncontextmenu = e => groupMenu(currentGroup(name), e);
       groups.append(b);
     }
@@ -864,7 +1120,7 @@ function renderGroupsFilter(c) {
     return db.groups.find(g => g.library_id === view.library && g.name === name);
   }
   if (view.library) {
-    const actions = tool('more', '组别操作', e => groupMenu(currentGroup(view.group || [...names][0]), e), 'group-actions');
+    const actions = tool('more', tr('组别操作'), e => groupMenu(currentGroup(view.group || [...names][0]), e), 'group-actions');
     actions.hidden = !view.group && names.size !== 1;
     groups.append(actions);
   }
@@ -913,25 +1169,26 @@ function renderSelectionBar(rows) {
   const summary = core.selectionSummary(selected, matchingIDs),
     description = el('div', undefined, 'selection-summary');
   description.setAttribute('role', 'status');
-  description.append(el('strong', '已选 ' + summary.total + ' 项'));
-  if ($('image-grid') && summary.outside) description.append(el('small', summary.outside + ' 项不在当前筛选中'));
-  if (selected.size > 5000) description.append(el('small', '批量操作每次最多 5,000 项'));
+  description.append(el('strong', pair('已选 {n} 项', '{n} selected', { n: summary.total })));
+  if ($('image-grid') && summary.outside)
+    description.append(el('small', pair('{n} 项不在当前筛选中', '{n} outside these results', { n: summary.outside })));
+  if (selected.size > 5000) description.append(el('small', tr('批量操作每次最多 5,000 项')));
   const eligible = selected.size >= 2 && selected.size <= 4 && [...selected].every(id => core.isImage(image(id)));
   const compare = eligible
-    ? tool('compare', '并排比较', compareSelected, 'primary', true)
-    : tool('preview', selected.size === 1 ? '预览' : '逐项预览', () => previewSelection(), 'primary', true);
-  compare.title = eligible ? '比较所选图片 · ⌘ Enter' : '预览已选素材 · 方向键切换';
+    ? tool('compare', tr('并排比较'), compareSelected, 'primary', true)
+    : tool('preview', selected.size === 1 ? tr('预览') : tr('逐项预览'), () => previewSelection(), 'primary', true);
+  compare.title = eligible ? tr('比较所选图片 · ⌘ Enter') : tr('预览已选素材 · 方向键切换');
   const review = tool(
     view.onlySelected ? 'back' : 'list',
-    view.onlySelected ? '返回浏览' : '查看已选',
+    view.onlySelected ? tr('返回浏览') : tr('查看已选'),
     toggleSelectedView,
     'review-selected',
     true
   );
-  const organize = tool('folder', '文件夹', () => openOrganize([...selected]), 'batch-folder', true);
-  const editTags = tool('tag', '标签', () => openTags([...selected]), 'batch-tag', true);
-  const more = tool('more', '更多', batchMenu),
-    cancel = tool('close', '取消选择', clearSelection);
+  const organize = tool('folder', pair('文件夹', 'Folders'), () => openOrganize([...selected]), 'batch-folder', true);
+  const editTags = tool('tag', tr('标签'), () => openTags([...selected]), 'batch-tag', true);
+  const more = tool('more', tr('更多'), batchMenu),
+    cancel = tool('close', tr('取消选择'), clearSelection);
   organize.disabled = editTags.disabled = more.disabled = selected.size > 5000;
   bar.append(description, compare, review, organize, editTags, more, cancel);
   if (oldFocus) bar.querySelector('[aria-label="' + CSS.escape(oldFocus) + '"]')?.focus({ preventScroll: true });
@@ -1046,15 +1303,15 @@ function renderGrid() {
   syncCards();
   if (!rows.length) {
     const filtered = core.activeFilters(view).length > 0;
-    const entry = empty(filtered ? '没有符合当前条件的素材' : '此范围暂无素材'),
+    const entry = empty(filtered ? tr('没有符合当前条件的素材') : tr('此范围暂无素材')),
       actions = el('div', undefined, 'actions');
-    if (filtered) actions.append(button('清除筛选', clearBrowseFilters, 'primary'));
-    if (view.onlySelected) actions.append(button('返回浏览', toggleSelectedView));
+    if (filtered) actions.append(button(tr('清除筛选'), clearBrowseFilters, 'primary'));
+    if (view.onlySelected) actions.append(button(tr('返回浏览'), toggleSelectedView));
     else if (view.library || view.folder || view.mode !== 'all')
-      actions.append(button(view.search.trim() ? '在全部素材中搜索' : '查看全部素材', searchAllAssets));
+      actions.append(button(view.search.trim() ? tr('在全部素材中搜索') : tr('查看全部素材'), searchAllAssets));
     if (!filtered && ['all', 'library', 'folder'].includes(view.mode))
       actions.append(
-        button('导入素材', () => openImport(view.library, folder(view.folder)?.kind === 'manual' ? view.folder : ''))
+        button(tr('导入素材'), () => openImport(view.library, folder(view.folder)?.kind === 'manual' ? view.folder : ''))
       );
     entry.append(actions);
     grid.append(entry);
@@ -1063,13 +1320,13 @@ function renderGrid() {
   const status = $('status-bar');
   status.replaceChildren();
   status.hidden = !rows.length;
-  const selectAll = button('全选结果', selectResult);
-  selectAll.title = '选择筛选范围内的全部 ' + rows.length + ' 项 · ⌘ A';
+  const selectAll = button(tr('全选结果'), selectResult);
+  selectAll.title = pair('选择筛选范围内的全部 {n} 项 · ⌘ A', 'Select all {n} results · ⌘ A', { n: rows.length });
   status.append(selectAll);
   if (pages > 1) {
     const pager = el('div', undefined, 'pagination');
-    const prev = tool('back', '上一页', () => movePage(view.page - 1)),
-      next = tool('forward', '下一页', () => movePage(view.page + 1));
+    const prev = tool('back', tr('上一页'), () => movePage(view.page - 1)),
+      next = tool('forward', tr('下一页'), () => movePage(view.page + 1));
     prev.disabled = view.page === 1;
     next.disabled = view.page === pages;
     pager.append(prev, el('span', view.page + ' / ' + pages), next);
@@ -1103,22 +1360,24 @@ function card(r) {
   c.dataset.id = r.id;
   c.setAttribute('aria-label', r.title);
   const thumb = button('', e => choose(r, e), 'asset-thumb');
-  thumb.setAttribute('aria-label', '选择 ' + r.title);
-  thumb.title = '单击选择，双击预览';
+  thumb.setAttribute('aria-label', pair('选择 ', 'Select ') + r.title);
+  thumb.title = tr('单击选择，双击预览');
   thumb.append(picture(r));
   thumb.ondblclick = () => openViewer([r]);
   c.append(thumb);
   const check = el('input');
   check.type = 'checkbox';
   check.className = 'asset-select';
-  check.setAttribute('aria-label', '多选 ' + r.title);
+  check.setAttribute('aria-label', pair('多选 ', 'Select multiple: ') + r.title);
   check.onclick = e => {
     e.stopPropagation();
     choose(r, e, true);
   };
   const star = tool(
     'star',
-    (r.favorite ? '取消收藏 ' : '收藏 ') + r.title,
+    pair(r.favorite ? '取消收藏 {title}' : '收藏 {title}', r.favorite ? 'Remove {title} from favorites' : 'Favorite {title}', {
+      title: r.title,
+    }),
     async e => {
       e.stopPropagation();
       star.disabled = true;
@@ -1133,7 +1392,7 @@ function card(r) {
   star.setAttribute('aria-pressed', String(!!r.favorite));
   const quick = tool(
     'preview',
-    '预览 ' + r.title,
+    pair('预览 ', 'Preview ') + r.title,
     e => {
       e.stopPropagation();
       openViewer([r]);
@@ -1143,11 +1402,11 @@ function card(r) {
   c.append(check, star, quick);
   const body = el('div', undefined, 'asset-info'),
     title = button(r.title, () => openViewer([r]), 'asset-title');
-  title.title = '打开预览：' + r.title;
+  title.title = pair('打开预览：', 'Open preview: ') + r.title;
   body.append(title);
   const meta = el('div', undefined, 'asset-meta'),
-    group = el('span', r.group);
-  group.title = r.group;
+    group = el('span', groupName(r));
+  group.title = groupName(r);
   meta.append(group, el('span', (r.format || 'FILE') + ' · ' + bytes(r.bytes)));
   body.append(meta);
   const t = el('div', undefined, 'asset-tags');
@@ -1156,8 +1415,8 @@ function card(r) {
     b.title = name;
     t.append(b);
   }
-  if (r.missing) badge('来源缺失', 'attention');
-  if (r.duplicate_count > 1) badge(r.duplicate_count + ' 处相同内容');
+  if (r.missing) badge(tr('来源缺失'), 'attention');
+  if (r.duplicate_count > 1) badge(pair('{n} 处相同内容', '{n} identical files', { n: r.duplicate_count }));
   if (r.folders.length) badge(folder(r.folders[0])?.name || '', 'blue');
   for (const tag of r.tags.slice(0, 2)) badge(tag);
   if (t.children.length) body.append(t);
@@ -1185,8 +1444,8 @@ function renderInspector() {
   p.replaceChildren();
   const head = el('div', undefined, 'inspector-head');
   head.append(
-    el('h3', selected.size > 1 ? '已选素材' : r ? '素材详情' : '当前范围'),
-    tool('close', '关闭详情', closeInspector)
+    el('h3', selected.size > 1 ? tr('已选素材') : r ? tr('素材详情') : tr('当前范围')),
+    tool('close', tr('关闭详情'), closeInspector)
   );
   p.append(head);
   function section(title) {
@@ -1226,9 +1485,9 @@ function renderInspector() {
         group.append(b);
       }
     };
-    if (types.size) shortcuts(section('素材类型'), types, k => kinds[k] || k, 'kind');
-    if (counts.size) shortcuts(section('常用标签'), [...counts].sort((a, b) => b[1] - a[1]).slice(0, 10), k => k, 'tag');
-    if (!rows.length) p.append(el('p', '暂无素材', 'muted'));
+    if (types.size) shortcuts(section(tr('素材类型')), types, k => kinds[k] || k, 'kind');
+    if (counts.size) shortcuts(section(tr('常用标签')), [...counts].sort((a, b) => b[1] - a[1]).slice(0, 10), k => k, 'tag');
+    if (!rows.length) p.append(el('p', tr('暂无素材'), 'muted'));
     return;
   }
   if (selected.size > 1) {
@@ -1237,16 +1496,16 @@ function renderInspector() {
     const pictures = rows.reduce((n, row) => n + Number(core.isImage(row)), 0);
     const summary = el('div', undefined, 'selection-overview');
     summary.append(
-      el('strong', rows.length + ' 项'),
-      el('span', libraries.size + ' 个图库 · ' + bytes(rows.reduce((n, row) => n + row.bytes, 0)), 'muted')
+      el('strong', itemCount(rows.length)),
+      el('span', libraryCount(libraries.size) + ' · ' + bytes(rows.reduce((n, row) => n + row.bytes, 0)), 'muted')
     );
     p.append(summary);
-    const items = section('选择顺序');
+    const items = section(tr('选择顺序'));
     for (const item of rows.slice(0, 6)) {
       const row = el('div', undefined, 'picked-row'),
         open = button('', () => openViewer([item], [], 'auto', rows), 'picked-open');
       open.title = item.title;
-      open.setAttribute('aria-label', '预览 ' + item.title);
+      open.setAttribute('aria-label', pair('预览 ', 'Preview ') + item.title);
       const label = el('span', undefined, 'picked-label');
       label.append(el('strong', item.title), el('small', lib(item.library_id)?.name));
       if (rows.length <= 4) {
@@ -1255,7 +1514,7 @@ function renderInspector() {
         open.append(thumb);
       }
       open.append(label);
-      const remove = tool('close', '取消选择 ' + item.title, e => {
+      const remove = tool('close', pair('取消选择 ', 'Deselect ') + item.title, e => {
         const sibling = row.nextElementSibling || row.previousElementSibling;
         const position = [...items.children].indexOf(sibling);
         choose(item, e, true);
@@ -1267,55 +1526,55 @@ function renderInspector() {
       items.append(row);
     }
     if (rows.length > 6 && !view.onlySelected)
-      items.append(button('查看其余 ' + (rows.length - 6) + ' 项', toggleSelectedView, 'picked-all'));
-    if (pictures !== rows.length || rows.length > 4) items.append(el('p', '并排比较支持 2–4 张图片。', 'muted'));
+      items.append(button(pair('查看其余 {n} 项', 'View {n} more', { n: rows.length - 6 }), toggleSelectedView, 'picked-all'));
+    if (pictures !== rows.length || rows.length > 4) items.append(el('p', tr('并排比较支持 2–4 张图片。'), 'muted'));
     return;
   }
   const preview = button('', () => openViewer([r]), 'inspector-preview');
-  preview.setAttribute('aria-label', '预览 ' + r.title);
+  preview.setAttribute('aria-label', pair('预览 ', 'Preview ') + r.title);
   preview.append(picture(r));
   p.append(preview, el('h3', r.title));
   const source = button(r.relative_path, () => revealImage(r), 'source-link');
-  source.title = '在 Finder 中显示 ' + r.relative_path;
+  source.title = pair('在 Finder 中显示 ', 'Show in Finder: ') + r.relative_path;
   p.append(source);
-  if (r.missing) p.append(el('p', '源文件缺失 · 已保留副本', 'attention'));
+  if (r.missing) p.append(el('p', tr('源文件缺失 · 已保留副本'), 'attention'));
   const actions = el('div', undefined, 'actions');
   actions.append(
-    button('预览', () => openViewer([r])),
-    button('重命名', () => openRename('image', r.id)),
-    button('更多', e => imageMenu(r, e))
+    button(tr('预览'), () => openViewer([r])),
+    button(tr('重命名'), () => openRename('image', r.id)),
+    button(tr('更多'), e => imageMenu(r, e))
   );
   p.append(actions);
-  const ns = section('备注与附件'),
+  const ns = section(tr('备注与附件')),
     attachments = db.attachments.filter(a => a.kind === 'image' && a.target_id === r.id);
-  const edit = button(r.note || '添加备注', () => openNote({ image: r }), 'note-text' + (r.note ? '' : ' muted'));
-  edit.setAttribute('aria-label', '编辑备注与附件');
-  edit.title = r.note || '编辑备注与附件';
+  const edit = button(r.note || tr('添加备注'), () => openNote({ image: r }), 'note-text' + (r.note ? '' : ' muted'));
+  edit.setAttribute('aria-label', tr('编辑备注与附件'));
+  edit.title = r.note || tr('编辑备注与附件');
   ns.append(edit);
-  if (attachments.length) ns.append(button(attachments.length + ' 个附件', () => openNote({ image: r })));
-  const taxonomy = section('标签与文件夹'),
+  if (attachments.length) ns.append(button(quantity(attachments.length, '个附件', 'attachment'), () => openNote({ image: r })));
+  const taxonomy = section(tr('标签与文件夹')),
     chips = el('div', undefined, 'asset-tags');
   for (const tag of r.tags) chips.append(el('span', tag, 'tag'));
   for (const id of r.folders) chips.append(button(folder(id)?.path || '', () => go('folder', '', id), 'tag blue'));
   taxonomy.append(chips);
   const ta = el('div', undefined, 'actions');
   ta.append(
-    button('标签', () => openTags([r.id])),
-    button('文件夹', () => openOrganize([r.id]))
+    button(tr('标签'), () => openTags([r.id])),
+    button(tr('文件夹'), () => openOrganize([r.id]))
   );
   taxonomy.append(ta);
-  const details = section('文件信息');
+  const details = section(tr('文件信息'));
   details.append(
     fields([
-      ['图库', lib(r.library_id)?.name],
-      ['类型', kinds[r.asset_kind] + ' · ' + r.format],
-      ['大小', bytes(r.bytes)],
-      ['内容版本', r.version_count],
-      ...Object.entries(r.fields || {}).map(([k, v]) => [Object.hasOwn(labels, k) ? labels[k] : k, v]),
-      ['来源', r.root_label],
+      [tr('图库'), lib(r.library_id)?.name],
+      [tr('类型'), kinds[r.asset_kind] + ' · ' + r.format],
+      [tr('大小'), bytes(r.bytes)],
+      [tr('内容版本'), r.version_count],
+      ...Object.entries(r.fields || {}).map(([k, v]) => [fieldLabel(k), v]),
+      [tr('来源'), sourceLabel(r)],
     ])
   );
-  details.append(link('保存原文件', r.url, r.download_name));
+  details.append(link(tr('保存原文件'), r.url, r.download_name));
 }
 let menuOwner = null;
 function menu(items, e) {
@@ -1361,31 +1620,34 @@ function imageMenu(r, e) {
   const comparisons = selected.size > 4 ? [] : core.comparisonRows([...selected].map(image), r);
   menu(
     [
-      ['预览', () => openViewer([r])],
-      ['并排比较', () => openComparison(comparisons), null, !comparisons.length],
+      [tr('预览'), () => openViewer([r])],
+      [tr('并排比较'), () => openComparison(comparisons), null, !comparisons.length],
       ...(core.isImage(r) && !selected.has(r.id)
         ? [
             [
-              '加入比较选择',
+              tr('加入比较选择'),
               () => {
                 selected.add(r.id);
                 inspected = r.id;
                 refreshSelection();
-                toast('已加入选择，可右键另一张图片并排比较');
+                toast(tr('已加入选择，可右键另一张图片并排比较'));
               },
             ],
           ]
         : []),
-      ['在 Finder 中显示', () => revealImage(r)],
-      ['重命名', () => openRename('image', r.id)],
+      [tr('在 Finder 中显示'), () => revealImage(r)],
+      [tr('重命名'), () => openRename('image', r.id)],
       [null],
-      ['加入文件夹', () => openOrganize([r.id])],
-      ['编辑标签', () => openTags([r.id])],
-      ['备注与附件', () => openNote({ image: r })],
-      [r.favorite ? '取消收藏' : '收藏', () => mutate('image', { id: r.id, patch: { favorite: !r.favorite } })],
-      [r.hidden ? '恢复显示' : '隐藏', () => mutate('image', { id: r.id, patch: { hidden: !r.hidden } })],
+      [tr('加入文件夹'), () => openOrganize([r.id])],
+      [tr('编辑标签'), () => openTags([r.id])],
+      [tr('备注与附件'), () => openNote({ image: r })],
+      [
+        r.favorite ? tr('取消收藏') : pair('收藏', 'Add to favorites'),
+        () => mutate('image', { id: r.id, patch: { favorite: !r.favorite } }),
+      ],
+      [r.hidden ? tr('恢复显示') : tr('隐藏'), () => mutate('image', { id: r.id, patch: { hidden: !r.hidden } })],
       [null],
-      ['移入回收区', () => openDelete([{ kind: 'image', id: r.id, name: r.title }]), 'danger'],
+      [tr('移入回收区'), () => openDelete([{ kind: 'image', id: r.id, name: r.title }]), 'danger'],
     ],
     e
   );
@@ -1398,52 +1660,52 @@ function openComparison(rows) {
   openViewer(rows);
 }
 function batchMenu(e) {
-  if (selected.size > 5000) return toast('批量操作每次最多 5,000 项，请缩小选择范围。', true);
+  if (selected.size > 5000) return toast(tr('批量操作每次最多 5,000 项，请缩小选择范围。'), true);
   const comparisons = selected.size > 4 ? [] : core.comparisonRows([...selected].map(image));
   menu(
     [
-      ['并排比较', () => openComparison(comparisons), null, !comparisons.length],
+      [tr('并排比较'), () => openComparison(comparisons), null, !comparisons.length],
       [null],
-      ['加入文件夹', () => openOrganize([...selected])],
-      ['编辑标签', () => openTags([...selected])],
-      ['收藏', () => selectionAction({ favorite: true })],
-      ['取消收藏', () => selectionAction({ favorite: false })],
-      [view.mode === 'hidden' ? '恢复显示' : '隐藏', () => selectionAction({ hidden: view.mode !== 'hidden' })],
+      [tr('加入文件夹'), () => openOrganize([...selected])],
+      [tr('编辑标签'), () => openTags([...selected])],
+      [pair('收藏', 'Add to favorites'), () => selectionAction({ favorite: true })],
+      [tr('取消收藏'), () => selectionAction({ favorite: false })],
+      [view.mode === 'hidden' ? tr('恢复显示') : tr('隐藏'), () => selectionAction({ hidden: view.mode !== 'hidden' })],
       ...(view.folder && folder(view.folder)?.kind === 'manual'
-        ? [['从当前文件夹移出', () => selectionAction({ folder_id: view.folder, present: false })]]
+        ? [[tr('从当前文件夹移出'), () => selectionAction({ folder_id: view.folder, present: false })]]
         : []),
       [null],
-      ['移入回收区', () => openDelete([...selected].map(id => ({ kind: 'image', id, name: image(id).title }))), 'danger'],
+      [tr('移入回收区'), () => openDelete([...selected].map(id => ({ kind: 'image', id, name: image(id).title }))), 'danger'],
     ],
     e
   );
 }
 function libraryMenu(l, e) {
   const items = [
-    ['打开图库', () => go('library', l.id)],
-    ['导入与规则', () => openImport(l.id)],
-    ['重命名', () => openRename('library', l.id)],
-    ['导出 HTML', () => openExport(l.id)],
+    [tr('打开图库'), () => go('library', l.id)],
+    [tr('导入与规则'), () => openImport(l.id)],
+    [tr('重命名'), () => openRename('library', l.id)],
+    [tr('导出 HTML'), () => openExport(l.id)],
   ];
   if (l.can_refresh)
-    items.push(['同步原目录', async () => toast(importMessage(await mutate('refresh', { library_id: l.id })))]);
-  items.push([null], ['移入回收区', () => openDelete([{ kind: 'library', id: l.id, name: l.name }]), 'danger']);
+    items.push([tr('同步原目录'), async () => toast(importMessage(await mutate('refresh', { library_id: l.id })))]);
+  items.push([null], [tr('移入回收区'), () => openDelete([{ kind: 'library', id: l.id, name: l.name }]), 'danger']);
   menu(items, e);
 }
 function folderMenu(f, e) {
   const items = [
-    ['打开文件夹', () => go('folder', '', f.id)],
-    ['编辑 / 移动', () => openFolder(f)],
-    ['导出文件夹', () => openExport('', f.id)],
+    [tr('打开文件夹'), () => go('folder', '', f.id)],
+    [tr('编辑 / 移动'), () => openFolder(f)],
+    [tr('导出文件夹'), () => openExport('', f.id)],
   ];
   if (f.kind === 'manual')
     items.splice(
       1,
       0,
-      ['新建子文件夹', () => openFolder(null, f.id)],
-      ['导入到此处', () => openImport(view.library || (db.libraries.length === 1 ? db.libraries[0].id : ''), f.id)]
+      [tr('新建子文件夹'), () => openFolder(null, f.id)],
+      [tr('导入到此处'), () => openImport(view.library || (db.libraries.length === 1 ? db.libraries[0].id : ''), f.id)]
     );
-  items.push([null], ['移入回收区', () => openDelete([{ kind: 'folder', id: f.id, name: f.name }]), 'danger']);
+  items.push([null], [tr('移入回收区'), () => openDelete([{ kind: 'folder', id: f.id, name: f.name }]), 'danger']);
   menu(items, e);
 }
 function groupMenu(g, e) {
@@ -1451,17 +1713,17 @@ function groupMenu(g, e) {
   menu(
     [
       [
-        g.favorite ? '取消组别收藏' : '收藏组别',
+        g.favorite ? tr('取消组别收藏') : pair('收藏组别', 'Favorite group'),
         () => mutate('group', { library_id: g.library_id, name: g.name, patch: { favorite: !g.favorite } }),
       ],
-      ['组别备注与附件', () => openNote({ group: g })],
+      [tr('组别备注与附件'), () => openNote({ group: g })],
     ],
     e
   );
 }
 async function revealImage(r) {
   const result = await api('reveal', { id: r.id });
-  toast(result.source === 'original source' ? '已定位原文件' : '已定位图库副本');
+  toast(result.source === 'original source' ? tr('已定位原文件') : tr('已定位图库副本'));
 }
 function openRename(kind, id) {
   renameTarget = { kind, id };
@@ -1472,23 +1734,33 @@ function openRename(kind, id) {
 }
 function openFolder(existing = null, parent = '', kind = 'manual', query = {}) {
   folderEdit = { id: existing?.id, kind: existing?.kind || kind, query: existing?.query || query };
-  $('folder-title').textContent = (existing ? '编辑' : '新建') + (folderEdit.kind === 'smart' ? '智能文件夹' : '文件夹');
+  $('folder-title').textContent =
+    folderEdit.kind === 'smart'
+      ? existing
+        ? tr('编辑智能文件夹')
+        : tr('新建智能文件夹')
+      : existing
+        ? tr('编辑文件夹')
+        : tr('新建文件夹');
   $('folder-name').value = existing?.name || '';
-  options($('folder-parent'), [['', '顶层'], ...manualOptions(existing?.id)], existing?.parent_id || parent);
+  options($('folder-parent'), [['', tr('顶层')], ...manualOptions(existing?.id)], existing?.parent_id || parent);
   $('smart-fields').hidden = folderEdit.kind !== 'smart';
   const q = folderEdit.query;
   $('smart-search').value = q.search || '';
-  options($('smart-library'), [['', '全部图库'], ...db.libraries.map(l => [l.id, l.name])], q.library_id || '');
+  options($('smart-library'), [['', tr('全部图库')], ...db.libraries.map(l => [l.id, l.name])], q.library_id || '');
   $('smart-kind').value = q.kind || '';
   $('smart-tags').value = (q.tags || []).join(', ');
   $('smart-favorite').checked = !!q.favorite;
+  showInheritedQuery(q);
+  $('folder-dialog').showModal();
+}
+function showInheritedQuery(q) {
   $('smart-inherited').textContent = [
-    q.group ? '组别：' + q.group : '',
-    ...Object.entries(q.fields || {}).map(([k, v]) => (labels[k] || k) + '=' + v),
+    q.group ? tr('组别') + colon() + groupLabel(q.group, q.library_id) : '',
+    ...Object.entries(q.fields || {}).map(([k, v]) => fieldLabel(k) + '=' + v),
   ]
     .filter(Boolean)
     .join(' · ');
-  $('folder-dialog').showModal();
 }
 function saveCurrentSearch() {
   if (!core.canSaveBrowse(view)) return;
@@ -1503,10 +1775,18 @@ function saveCurrentSearch() {
   if (view.mode === 'favorites') q.favorite = true;
   openFolder(null, '', 'smart', q);
 }
+let organizeStatus;
+function setOrganizeStatus(text) {
+  organizeStatus = text;
+  refreshOrganizeStatus();
+}
+function refreshOrganizeStatus() {
+  if (organizeStatus) $('organize-status').textContent = organizeStatus();
+}
 function openOrganize(ids) {
   organizeIds = ids;
   $('organize-search').value = '';
-  $('organize-status').textContent = '更改立即保存；原始文件不受影响。';
+  setOrganizeStatus(() => tr('更改立即保存，原始文件不受影响。'));
   renderOrganize();
   $('organize-dialog').showModal();
 }
@@ -1514,7 +1794,7 @@ function renderOrganize() {
   const n = $('organize-list'),
     query = $('organize-search').value.trim().toLocaleLowerCase();
   n.replaceChildren();
-  $('organize-summary').textContent = organizeIds.length + ' 份素材';
+  $('organize-summary').textContent = assetCount(organizeIds.length);
   const counts = new Map();
   for (const id of organizeIds) for (const fid of image(id)?.folders || []) counts.set(fid, (counts.get(fid) || 0) + 1);
   for (const [id, path] of manualOptions().filter(([, path]) => path.toLocaleLowerCase().includes(query))) {
@@ -1533,14 +1813,20 @@ function renderOrganize() {
       const done = $('organize-dialog').querySelector('[data-close]');
       done.disabled = true;
       const present = check.checked;
-      $('organize-status').textContent = '正在保存…';
+      setOrganizeStatus(() => tr('正在保存…'));
       n.querySelectorAll('input').forEach(el => (el.disabled = true));
       try {
         await mutate('batch', { ids: organizeIds, action: { folder_id: id, present } });
-        $('organize-status').textContent = (present ? '已加入 ' : '已移出 ') + path + ' · ' + organizeIds.length + ' 份素材';
+        setOrganizeStatus(
+          () =>
+            (present ? pair('已加入 ', 'Added to ') : pair('已移出 ', 'Removed from ')) +
+            path +
+            ' · ' +
+            assetCount(organizeIds.length)
+        );
       } catch (error) {
-        $('organize-status').textContent = '未保存：' + error.message;
-        toast(error.message, true);
+        setOrganizeStatus(() => pair('未保存：', 'Not saved: ') + i18n.error(error));
+        toast(error.localizedMessage?.() ?? i18n.error(error), true);
       } finally {
         organizeBusy = false;
         $('organize-new').disabled = false;
@@ -1550,10 +1836,17 @@ function renderOrganize() {
       }
     };
     label.append(check, document.createTextNode(' ' + path));
-    row.append(label, el('small', count + ' / ' + organizeIds.length + ' 已加入', 'membership-count'));
+    row.append(
+      label,
+      el(
+        'small',
+        pair('{n} / {total} 已加入', '{n} of {total} added', { n: count, total: organizeIds.length }),
+        'membership-count'
+      )
+    );
     n.append(row);
   }
-  if (!n.children.length) n.append(el('p', query ? '没有匹配的文件夹，可清除搜索或新建。' : '暂无文件夹', 'muted'));
+  if (!n.children.length) n.append(el('p', query ? tr('没有匹配的文件夹，可清除搜索或新建。') : tr('暂无文件夹'), 'muted'));
 }
 $('organize-search').oninput = renderOrganize;
 $('organize-dialog').addEventListener('cancel', e => {
@@ -1561,17 +1854,18 @@ $('organize-dialog').addEventListener('cancel', e => {
 });
 
 function openTags(ids) {
-  $('tags-title').textContent = ids.length > 1 ? '编辑 ' + ids.length + ' 份素材的标签' : '编辑标签';
+  $('tags-title').textContent =
+    ids.length > 1 ? pair('编辑 {n} 份素材的标签', 'Edit tags for {n} assets', { n: ids.length }) : tr('编辑标签');
   tagIds = ids;
   $('batch-tags').value = '';
   $('tags-dialog').showModal();
 }
 async function changeTags(add) {
   const list = tags($('batch-tags').value);
-  if (!list.length) throw Error('请输入标签');
+  if (!list.length) throw Error(tr('请输入标签'));
   await mutate('batch', { ids: tagIds, action: { [add ? 'add_tags' : 'remove_tags']: list } });
   $('tags-dialog').close();
-  toast('标签已更新');
+  toast(tr('标签已更新'));
 }
 function folderDrop(b, f) {
   b.ondragover = e => {
@@ -1595,66 +1889,90 @@ function folderDrop(b, f) {
         await mutate('folder', { id: moved, name: source.name, parent_id: f.id });
       } else if (assets) {
         await mutate('batch', { ids: JSON.parse(assets), action: { folder_id: f.id, present: true } });
-        toast('已加入 ' + f.path);
+        toast(pair('已加入 ', 'Added to ') + f.path);
       } else {
         const files = await droppedFiles(e.dataTransfer);
         openImport(view.library || (db.libraries.length === 1 ? db.libraries[0].id : ''), f.id);
         selectFiles(files);
       }
     } catch (error) {
-      toast(error.message, true);
+      toast(error.localizedMessage?.() ?? i18n.error(error), true);
     }
   };
 }
 
-function openDelete(targets) {
-  deleteTargets = targets;
+function refreshDelete(targets) {
   $('delete-summary').textContent =
     targets.length === 1
-      ? '“' +
-        targets[0].name +
-        '”' +
-        (targets[0].kind === 'folder' ? '及子文件夹将移入回收区；素材仍保留在图库，相关导入目标将取消。' : '将移入回收区。')
-      : `将移入 ${targets.length} 份素材。`;
+      ? targets[0].kind === 'folder'
+        ? pair(
+            '“{name}”及子文件夹将移入回收区。素材仍保留在图库，相关导入目标将取消。',
+            'Move “{name}” and its subfolders to Recovery? Assets stay in the library. Import rules pointing to these folders will be cleared.',
+            { name: targets[0].name }
+          )
+        : pair('“{name}”将移入回收区。', 'Move “{name}” to Recovery?', { name: targets[0].name })
+      : pair('将移入 {n} 份素材。', 'Move {n} assets to Recovery?', { n: targets.length });
+}
+function openDelete(targets) {
+  deleteTargets = targets;
+  refreshDelete(targets);
   $('delete-dialog').showModal();
 }
-async function openPurge(kind, id, name, trashOnly = false) {
-  const p = await api('purge/preview', { kind, id, trash_only: trashOnly });
-  if (!p.libraries && !p.images && !p.folders && !p.attachments) {
-    toast('回收区已空');
-    return;
-  }
-  const phrase = kind === 'trash' ? '清空回收区' : '永久删除';
-  purgeTarget = { kind, id, trash_only: trashOnly, fingerprint: p.fingerprint, confirm: phrase };
+let removalPreview;
+function refreshPurge() {
+  if (!purgeTarget) return;
+  const { kind } = purgeTarget,
+    { counts: p, name } = removalPreview;
+  const phrase = kind === 'trash' ? tr('清空回收区') : tr('永久删除');
+  purgeTarget.confirm = phrase;
+  purgeTarget.language = i18n.language;
   $('purge-title').textContent = phrase;
+  $('purge-confirm').textContent = phrase;
+  const scope = kind === 'trash' ? tr('回收区') : name;
   $('purge-detail').textContent =
-    `${name}：${p.libraries} 个图库、${p.images} 份素材、${p.folders} 个文件夹、${p.attachments} 个附件。`;
-  $('purge-prompt').textContent = '请输入“' + phrase + '”确认';
+    scope +
+    colon() +
+    [
+      libraryCount(p.libraries),
+      assetCount(p.images),
+      quantity(p.folders, '个文件夹', 'folder'),
+      quantity(p.attachments, '个附件', 'attachment'),
+    ].join(pair('、', ', ')) +
+    pair('。', '.');
+  $('purge-prompt').textContent = pair('请输入“{phrase}”确认', 'Type “{phrase}” to confirm', { phrase });
+  // Never carry a confirmation across a change of language or target.
   $('purge-input').value = '';
   $('purge-confirm').disabled = true;
+}
+async function openPurge(kind, id, name, trashOnly = false) {
+  const counts = await api('purge/preview', { kind, id, trash_only: trashOnly });
+  if (!counts.libraries && !counts.images && !counts.folders && !counts.attachments) return toast(tr('回收区已空'));
+  removalPreview = { counts, name };
+  purgeTarget = { kind, id, trash_only: trashOnly, fingerprint: counts.fingerprint };
+  refreshPurge();
   $('purge-dialog').showModal();
 }
 function renderTrash(c) {
   const all = Object.values(db.trash).reduce((sum, rows) => sum + rows.length, 0);
-  const h = headline('回收区', all ? all + ' 项' : '');
+  const h = headline(tr('回收区'), all ? itemCount(all) : '');
   c.append(h);
   if (!all) {
-    c.append(empty('回收区为空'));
+    c.append(empty(tr('回收区为空')));
     return;
   }
-  h.append(button('清空回收区', () => openPurge('trash', null, '回收区', true), 'danger'));
+  h.append(button(tr('清空回收区'), () => openPurge('trash', null, tr('回收区'), true), 'danger'));
   for (const [kind, title, key] of [
-    ['library', '图库', 'libraries'],
-    ['folder', '文件夹', 'folders'],
-    ['image', '素材', 'images'],
-    ['attachment', '附件', 'attachments'],
+    ['library', pair('图库', 'Libraries'), 'libraries'],
+    ['folder', pair('文件夹', 'Folders'), 'folders'],
+    ['image', tr('素材'), 'images'],
+    ['attachment', tr('附件'), 'attachments'],
   ]) {
     const rows = db.trash[key] || [];
     if (!rows.length) continue;
     const p = el('div', undefined, 'panel');
     p.append(el('h3', title + ' · ' + rows.length));
     let shown = 0;
-    const more = button('显示更多', appendRows, 'show-more');
+    const more = button(tr('显示更多'), appendRows, 'show-more');
     function appendRows() {
       more.remove();
       for (const r of rows.slice(shown, shown + 50)) {
@@ -1662,18 +1980,18 @@ function renderTrash(c) {
           name = r.name || r.title || r.filename;
         const item = el('span', name, 'record-name');
         item.append(el('small', dates(r.deleted_at)));
-        const restore = button('恢复', async () => {
+        const restore = button(tr('恢复'), async () => {
           restore.disabled = true;
           try {
             await mutate('restore', { kind, id: r.id });
-            toast('已恢复 ' + name);
+            toast(pair('已恢复 ', 'Restored ') + name);
           } finally {
             restore.disabled = false;
           }
         });
-        const purge = button('永久删除', () => openPurge(kind, r.id, name, true), 'danger');
-        restore.title = '恢复 ' + name;
-        purge.title = '永久删除 ' + name;
+        const purge = button(tr('永久删除'), () => openPurge(kind, r.id, name, true), 'danger');
+        restore.title = pair('恢复 ', 'Restore ') + name;
+        purge.title = pair('永久删除 ', 'Delete permanently: ') + name;
         row.append(item, restore, purge);
         p.append(row);
       }
@@ -1685,25 +2003,25 @@ function renderTrash(c) {
   }
 }
 function renderHistory(c) {
-  c.append(headline('导入与导出'));
+  c.append(headline(tr('导入与导出')));
   for (const [title, rows, isImport] of [
-    ['离线快照', db.exports, false],
-    ['导入记录', db.imports, true],
+    [tr('离线快照'), db.exports, false],
+    [tr('导入记录'), db.imports, true],
   ]) {
     const p = el('section', undefined, 'panel');
     p.append(el('h3', title));
     if (!rows.length) {
       const line = el('div', undefined, 'history-row');
-      line.append(el('span', isImport ? '还没有导入记录' : '还没有离线快照', 'muted'));
+      line.append(el('span', isImport ? tr('还没有导入记录') : tr('还没有离线快照'), 'muted'));
       if (isImport || db.images.length)
-        line.append(button(isImport ? '导入素材' : '导出 HTML', () => (isImport ? openImport() : openExport())));
+        line.append(button(isImport ? tr('导入素材') : tr('导出 HTML'), () => (isImport ? openImport() : openExport())));
       p.append(line);
     }
     for (const r of rows.slice(0, 100)) {
       const line = el('div', undefined, 'history-row');
       const scope = [
-        r.library_id ? lib(r.library_id)?.name || '原图库已移除' : '全部图库',
-        r.folder_id ? folder(r.folder_id)?.path || '原文件夹已移除' : '',
+        r.library_id ? lib(r.library_id)?.name || tr('原图库已移除') : tr('全部图库'),
+        r.folder_id ? folder(r.folder_id)?.path || tr('原文件夹已移除') : '',
       ]
         .filter(Boolean)
         .join(' / ');
@@ -1713,11 +2031,11 @@ function renderHistory(c) {
       if (isImport) {
         const s = r.summary;
         const changes = [
-          ['新增', s.added],
-          ['更新', s.changed],
-          ['未变化', s.unchanged],
-          ['缺失', s.missing],
-          ['跳过', s.skipped.length],
+          [tr('新增'), s.added],
+          [tr('更新'), s.changed],
+          [tr('未变化'), s.unchanged],
+          [tr('缺失'), s.missing],
+          [tr('跳过'), s.skipped.length],
         ];
         line.append(
           el(
@@ -1725,14 +2043,17 @@ function renderHistory(c) {
             changes
               .filter(([, count]) => count)
               .map(([label, count]) => label + ' ' + count)
-              .join(' · ') || '无变更',
+              .join(' · ') || tr('无变更'),
             'muted'
           )
         );
       } else {
         const group = el('div', undefined, 'actions');
-        group.append(link('打开', r.url), link('下载', r.url, 'FigNest-' + r.id.slice(0, 8) + '.html'));
-        line.append(el('span', r.count + ' 份素材' + (r.include_hidden ? ' · 含隐藏项' : ''), 'muted'), group);
+        group.append(link(tr('打开'), r.url), link(tr('下载'), r.url, 'FigNest-' + r.id.slice(0, 8) + '.html'));
+        line.append(
+          el('span', assetCount(r.count) + (r.include_hidden ? pair(' · 含隐藏项', ' · Including hidden items') : ''), 'muted'),
+          group
+        );
       }
       p.append(line);
     }
@@ -1740,26 +2061,26 @@ function renderHistory(c) {
   }
 }
 function renderGroups(c) {
-  c.append(headline('收藏组别'));
+  c.append(headline(tr('收藏组别')));
   const grid = el('div', undefined, 'library-grid');
   for (const g of db.groups.filter(g => g.favorite)) {
     const card = el('section', undefined, 'library-card'),
       body = el('div', undefined, 'library-body');
-    body.append(el('h3', g.name), el('div', lib(g.library_id)?.name, 'muted'));
+    body.append(el('h3', groupLabel(g.name, g.library_id)), el('div', lib(g.library_id)?.name, 'muted'));
     const a = el('div', undefined, 'actions');
     a.append(
-      button('打开', () => {
+      button(tr('打开'), () => {
         go('library', g.library_id, '', g.name);
       }),
-      button('备注', () => openNote({ group: g })),
-      button('取消收藏', () => mutate('group', { library_id: g.library_id, name: g.name, patch: { favorite: false } }))
+      button(tr('备注'), () => openNote({ group: g })),
+      button(tr('取消收藏'), () => mutate('group', { library_id: g.library_id, name: g.name, patch: { favorite: false } }))
     );
     body.append(a);
     card.append(body);
     grid.append(card);
   }
   c.append(grid);
-  if (!grid.children.length) c.append(empty('暂无收藏组别'));
+  if (!grid.children.length) c.append(empty(tr('暂无收藏组别')));
 }
 
 function updateViewerLayout() {
@@ -1789,7 +2110,7 @@ $('viewer-layout').onchange = () => {
   $('viewer-grid').dataset.cols = '';
   updateViewerLayout();
 };
-$('viewer-layout').title = '自动按图片比例选择布局，也可以手动指定列数。';
+$('viewer-layout').title = tr('自动按图片比例选择布局，也可以手动指定列数。');
 function activateImageEditor(editor) {
   if (editor === activeImageEditor) return;
   const expanded = activeImageEditor?.getState().expanded;
@@ -1804,7 +2125,7 @@ function syncComparisonView(editor, state) {
 }
 function updateViewerState() {
   const dirty = imageEditors.filter(editor => editor.dirty()).length;
-  setText($('viewer-dirty'), dirty ? dirty + ' 张未保存' : '');
+  setText($('viewer-dirty'), dirty ? pair('{n} 张未保存', '{n} unsaved', { n: dirty }) : '');
   $('viewer-save-all').hidden = previewRows.length < 2 || !dirty;
   $('viewer-save-all').disabled = savingAll;
   const state = activeImageEditor?.getState();
@@ -1812,10 +2133,13 @@ function updateViewerState() {
   const bar = $('viewer-annotation');
   if (imageEditors.length > 1 && bar.firstElementChild !== activeImageEditor.toolbox) {
     bar.replaceChildren(activeImageEditor.toolbox);
-    setAttr(viewerButtons.get('expand'), 'aria-controls', activeImageEditor.toolbox.id);
   }
+  setAttr(viewerButtons.get('expand'), 'aria-controls', activeImageEditor.toolbox.id);
   $('viewer-current').hidden = previewRows.length < 2;
-  setText($('viewer-current'), '当前图：' + (activeImageEditor.element.closest('.viewer-panel')?.dataset.title || ''));
+  setText(
+    $('viewer-current'),
+    pair('当前图：', 'Active: ') + (activeImageEditor.element.closest('.viewer-panel')?.dataset.title || '')
+  );
   setText($('viewer-zoom'), Number((state.scale * 100).toFixed(1)) + '%');
   for (const [name, b] of viewerButtons) {
     b.disabled =
@@ -1844,37 +2168,37 @@ function buildViewerTools() {
   bar.append(current);
   const groups = [
     [
-      '观察模式',
+      tr('观察模式'),
       [
-        ['pan', '平移', 'V · 拖动图片；空格可临时平移'],
-        ['zoom', '框选放大', 'Z · 拖出矩形区域查看细节'],
-        ['ruler', '像素测距', 'R · 在图片内拖出两点测量像素距离'],
+        ['pan', tr('平移'), tr('V · 拖动图片；空格可临时平移')],
+        ['zoom', tr('框选放大'), tr('Z · 拖出矩形区域查看细节')],
+        ['ruler', tr('像素测距'), tr('R · 在图片内拖出两点测量像素距离')],
       ],
     ],
     [
-      '缩放',
+      tr('缩放'),
       [
-        ['out', '−', '缩小'],
-        ['in', '＋', '放大'],
-        ['fit', '适应窗口', '完整查看图片'],
-        ['original', '100%', '按原图像素尺寸查看'],
+        ['out', '−', tr('缩小')],
+        ['in', '＋', tr('放大')],
+        ['fit', tr('适应窗口'), tr('完整查看图片')],
+        ['original', '100%', tr('按原图像素尺寸查看')],
       ],
     ],
     [
-      '叠加显示',
+      tr('叠加显示'),
       [
-        ['axes', '像素标尺', '显示或收起像素刻度'],
-        ['show', '显示标注', '显示或隐藏标注'],
+        ['axes', tr('像素标尺'), tr('显示或收起像素刻度')],
+        ['show', tr('显示标注'), tr('显示或隐藏标注')],
       ],
     ],
     [
-      '标注操作',
+      tr('标注操作'),
       [
-        ['expand', '标注工具', '展开或收起标注工具'],
-        ['clear', '清除标注', '清除当前图片全部标注，可撤销'],
-        ['undo', '撤销', '⌘ / Ctrl Z'],
-        ['redo', '重做', 'Shift + ⌘ / Ctrl Z'],
-        ['save', '保存标注', '⌘ / Ctrl S'],
+        ['expand', tr('标注工具'), tr('展开或收起标注工具')],
+        ['clear', tr('清除标注'), tr('清除当前图片全部标注，可撤销')],
+        ['undo', tr('撤销'), '⌘ / Ctrl Z'],
+        ['redo', tr('重做'), 'Shift + ⌘ / Ctrl Z'],
+        ['save', tr('保存标注'), '⌘ / Ctrl S'],
       ],
     ],
   ];
@@ -1901,8 +2225,8 @@ function buildViewerTools() {
       const b = icons[name] ? tool(icons[name], text, act, name === 'save' ? 'primary' : '', true) : button(text, act);
       b.title = title;
       b.dataset.command = name;
-      if (name === 'in') b.setAttribute('aria-label', '放大');
-      if (name === 'out') b.setAttribute('aria-label', '缩小');
+      if (name === 'in') b.setAttribute('aria-label', tr('放大'));
+      if (name === 'out') b.setAttribute('aria-label', tr('缩小'));
       viewerButtons.set(name, b);
       group.append(b);
       if (name === 'out') {
@@ -1913,7 +2237,7 @@ function buildViewerTools() {
     }
     bar.append(group);
   }
-  bar.append(tool('keyboard', '快捷键', () => $('image-shortcuts').showModal(), 'viewer-help'));
+  bar.append(tool('keyboard', tr('快捷键'), () => $('image-shortcuts').showModal(), 'viewer-help'));
 }
 
 const viewerObserver = new ResizeObserver(updateViewerLayout);
@@ -1947,10 +2271,10 @@ function openViewer(rows, returnGroup = [], layout = 'auto', scopeOverride = nul
     grid.className = rows.length > 1 ? 'paired' : '';
     grid.style.setProperty('--viewer-rows', Math.ceil(rows.length / 2));
     $('viewer').classList.add('shared-tools');
-    $('viewer-title').textContent = rows.length > 1 ? rows.length + ' 图对比' : rows[0].title;
+    $('viewer-title').textContent = rows.length > 1 ? comparisonTitle(rows.length) : rows[0].title;
     $('viewer-title').title = $('viewer-title').textContent;
     $('viewer-size').dataset.original = 'false';
-    $('viewer-size').textContent = rows.length > 1 ? '全部原始尺寸' : '原始尺寸';
+    $('viewer-size').textContent = rows.length > 1 ? tr('全部原始尺寸') : tr('原始尺寸');
     $('viewer-link').checked = rows.length > 1 && !!context?.linked;
     $('viewer-back').hidden = !comparisonReturn.length;
     const scope = previewScope,
@@ -1958,7 +2282,7 @@ function openViewer(rows, returnGroup = [], layout = 'auto', scopeOverride = nul
     $('viewer-counter').textContent = rows.length === 1 && index >= 0 ? index + 1 + ' / ' + scope.length : '';
     options(
       $('viewer-layout'),
-      [['auto', '自动布局'], ...(rows.length > 2 ? [['2', '两列']] : []), [String(rows.length), '一行']],
+      [['auto', tr('自动布局')], ...(rows.length > 2 ? [['2', tr('两列')]] : []), [String(rows.length), tr('一行')]],
       layout
     );
     $('viewer-layout').hidden = rows.length < 2;
@@ -1974,13 +2298,13 @@ function openViewer(rows, returnGroup = [], layout = 'auto', scopeOverride = nul
         const heading = el('div', undefined, 'panel-heading'),
           title = el('h3', r.title);
         title.title = r.title;
-        const current = el('small', '当前操作', 'panel-current');
+        const current = el('small', tr('当前操作'), 'panel-current');
         current.hidden = true;
         heading.append(
           title,
           current,
           el('span', undefined, 'panel-zoom'),
-          button('单独查看', () => inspectFromComparison(r))
+          button(tr('单独查看'), () => inspectFromComparison(r))
         );
         panel.append(heading);
       }
@@ -1988,9 +2312,9 @@ function openViewer(rows, returnGroup = [], layout = 'auto', scopeOverride = nul
       wrap.append(picture(r, true));
       panel.append(wrap);
       const details = el('div', undefined, 'viewer-source'),
-        path = el('span', r.group + ' · ' + r.relative_path);
+        path = el('span', groupName(r) + ' · ' + r.relative_path);
       path.title = path.textContent;
-      details.append(path, link('原文件', r.url, r.download_name));
+      details.append(path, link(tr('原文件'), r.url, r.download_name));
       panel.append(details);
       if (core.isImage(r)) {
         const editor = FigNestImageTools.mount(wrap, r, {
@@ -2011,7 +2335,7 @@ function openViewer(rows, returnGroup = [], layout = 'auto', scopeOverride = nul
           if (!activeImageEditor || r.id === context?.active) activeImageEditor = editor;
           if (context?.views.has(r.id)) editor.setViewSnapshot(context.views.get(r.id));
         }
-      } else panel.append(el('p', '此格式可下载或在 Finder 打开。'));
+      } else panel.append(el('p', tr('此格式可下载或在 Finder 打开。')));
       grid.append(panel);
     }
     $('viewer-observe').hidden = !imageEditors.length;
@@ -2027,7 +2351,7 @@ function openViewer(rows, returnGroup = [], layout = 'auto', scopeOverride = nul
 
 function compareSelected() {
   const rows = [...selected].map(image);
-  if (rows.length < 2 || rows.length > 4 || rows.some(r => !core.isImage(r))) return toast('请选择 2–4 张图片');
+  if (rows.length < 2 || rows.length > 4 || rows.some(r => !core.isImage(r))) return toast(tr('请选择 2–4 张图片'));
   openViewer(rows);
 }
 function neighbor(direction) {
@@ -2039,13 +2363,13 @@ function neighbor(direction) {
 }
 let busyExport = false;
 function openExport(lid = '', fid = '') {
-  options($('export-library'), [['', '全部图库'], ...db.libraries.map(l => [l.id, l.name])], lid);
-  options($('export-folder'), [['', '全部文件夹'], ...db.folders.map(f => [f.id, f.path])], fid);
+  options($('export-library'), [['', tr('全部图库')], ...db.libraries.map(l => [l.id, l.name])], lid);
+  options($('export-folder'), [['', tr('全部文件夹')], ...db.folders.map(f => [f.id, f.path])], fid);
   $('export-hidden').checked = false;
   exportCount();
   $('export-dialog').showModal();
 }
-function exportCount() {
+function exportCount(keep = false) {
   const lid = $('export-library').value,
     fid = $('export-folder').value;
   const scope = fid ? core.descendants(db.folders, fid) : null,
@@ -2065,9 +2389,28 @@ function exportCount() {
   }
   $('export-hidden').parentElement.hidden = !hidden;
   if (!hidden) $('export-hidden').checked = false;
-  $('export-result').replaceChildren();
-  $('export-run').disabled = !count;
-  $('export-count').textContent = count ? count + ' 份素材 · 原文件合计 ' + bytes(total) : '此范围内没有可导出的素材';
+  if (keep !== true) {
+    exportResult = null;
+    $('export-result').replaceChildren();
+  }
+  $('export-run').disabled = busyExport || !count;
+  $('export-count').textContent = count
+    ? assetCount(count) + pair(' · 原文件合计 ', ' · Original files: ') + bytes(total)
+    : tr('此范围内没有可导出的素材');
+}
+let exportResult = null;
+function renderExportResult() {
+  const result = $('export-result');
+  if (exportResult?.success) {
+    const r = exportResult.success;
+    result.replaceChildren(
+      el('p', pair('{n} 份素材已导出', 'Exported {assets}', { n: r.count, assets: assetCount(r.count) })),
+      link(tr('打开离线页'), r.url),
+      document.createTextNode(' · '),
+      link(tr('下载 HTML'), r.url, 'FigNest-' + r.id.slice(0, 8) + '.html')
+    );
+  } else if (exportResult?.error) result.textContent = pair('导出未完成，', 'Export failed: ') + i18n.error(exportResult.error);
+  else result.textContent = busyExport ? tr('正在生成快照…') : '';
 }
 async function runExport() {
   if (busyExport) return;
@@ -2075,26 +2418,24 @@ async function runExport() {
   busyExport = true;
   controls.forEach(control => (control.disabled = true));
   const result = $('export-result');
-  result.textContent = '正在生成快照…';
+  exportResult = null;
+  renderExportResult();
   try {
     const r = await api('export', {
       library_id: $('export-library').value || null,
       folder_id: $('export-folder').value || null,
       include_hidden: $('export-hidden').checked,
     });
-    result.replaceChildren(
-      el('p', r.count + ' 份素材已导出'),
-      link('打开离线页', r.url),
-      document.createTextNode(' · '),
-      link('下载 HTML', r.url, 'FigNest-' + r.id.slice(0, 8) + '.html')
-    );
+    exportResult = { success: r };
+    renderExportResult();
     try {
       await load();
     } catch {
-      toast('快照已生成，请刷新导出记录。', true);
+      toast(tr('快照已生成，请刷新导出记录。'), true);
     }
   } catch (error) {
-    result.textContent = '导出未完成，' + error.message;
+    exportResult = { error };
+    renderExportResult();
   } finally {
     busyExport = false;
     controls.forEach(control => (control.disabled = false));
@@ -2118,53 +2459,71 @@ function fillImportPreset(lid, fid) {
     o = l?.import_options || {};
   $('import-name-row').hidden = !!lid;
   $('import-name').value = l?.name || '';
-  options($('import-folder'), [['', '不指定'], ...manualOptions()], fid || o.folder_id || '');
+  $('import-name').removeAttribute('data-default-name');
+  options($('import-folder'), [['', tr('不指定')], ...manualOptions()], fid || o.folder_id || '');
   $('import-tags').value = (o.tags || []).join(', ');
   $('import-hierarchy').checked = !!o.hierarchy;
   $('import-export').checked = o.auto_export !== false;
   $('import-options').open = Boolean(fid || o.folder_id || o.tags?.length || o.hierarchy);
-  $('import-run').textContent = lid && !uploadFiles.length ? '保存规则' : '导入';
+  $('import-run').textContent = lid && !uploadFiles.length ? tr('保存规则') : tr('导入');
 }
 function openImport(lid = '', fid = '') {
-  options($('import-target'), [['', '新建图库'], ...db.libraries.map(l => [l.id, l.name])], lid);
+  options($('import-target'), [['', tr('新建图库')], ...db.libraries.map(l => [l.id, l.name])], lid);
   uploadFiles = [];
   fillImportPreset(lid, fid);
   $('file-summary').textContent = '';
   $('file-summary').hidden = true;
+  importProgress = null;
   $('import-progress').textContent = '';
   $('file-picker').value = '';
   $('directory-picker').value = '';
   $('replace-upload').checked = false;
   if (!$('import-dialog').open) $('import-dialog').showModal();
 }
-function selectFiles(files) {
-  if (busyImport) return;
-  $('import-progress').textContent = '';
-  uploadFiles = files;
+function showFileSummary(files) {
   $('file-summary').hidden = !files.length;
   $('file-summary').textContent = files.length
-    ? `${files.length} 个文件 · ${bytes(files.reduce((s, x) => s + x.file.size, 0))}`
+    ? quantity(files.length, '个文件', 'file') + ' · ' + bytes(files.reduce((s, x) => s + x.file.size, 0))
     : '';
-  $('import-run').textContent = $('import-target').value && !files.length ? '保存规则' : '导入';
-  if (!$('import-name').value && files.length) $('import-name').value = '新图库';
+  $('import-run').textContent = $('import-target').value && !files.length ? tr('保存规则') : tr('导入');
+}
+function selectFiles(files) {
+  if (busyImport) return;
+  importProgress = null;
+  $('import-progress').textContent = '';
+  uploadFiles = files;
+  showFileSummary(files);
+  if (!$('import-name').value && files.length) {
+    $('import-name').value = tr('新图库');
+    $('import-name').dataset.defaultName = 'true';
+  }
 }
 const readFile = file =>
   new Promise((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(r.result.split(',')[1]);
-    r.onerror = () => reject(Error('无法读取 ' + file.name));
+    r.onerror = () => reject(Error(pair('无法读取 ', 'Could not read ') + file.name));
     r.readAsDataURL(file);
   });
 const uploadPath = file => (file.webkitRelativePath ? file.webkitRelativePath.split('/').slice(1).join('/') : file.name);
 function importMessage(r) {
   return (
-    '新增 ' +
+    tr('新增') +
+    ' ' +
     r.added +
-    ' · 更新 ' +
+    ' · ' +
+    tr('更新') +
+    ' ' +
     r.changed +
-    ' · 跳过 ' +
+    ' · ' +
+    tr('跳过') +
+    ' ' +
     r.skipped.length +
-    (r.export_error ? '。导出未完成，' + r.export_error : r.export ? ' · 离线 HTML 已生成' : '')
+    (r.export_error
+      ? pair('。导出未完成，', '. Export failed: ') + i18n.error(r.export_error)
+      : r.export
+        ? pair(' · 离线 HTML 已生成', ' · HTML snapshot created')
+        : '')
   );
 }
 function setImportBusy(busy) {
@@ -2172,6 +2531,14 @@ function setImportBusy(busy) {
   $('import-dialog').setAttribute('aria-busy', String(busy));
   for (const control of $('import-dialog').querySelectorAll('button,select,input')) control.disabled = busy;
   $('import-meter').hidden = !busy || !uploadFiles.length;
+}
+let importProgress;
+function refreshImportProgress() {
+  if (importProgress) $('import-progress').textContent = importProgress();
+}
+function setImportProgress(text) {
+  importProgress = text;
+  refreshImportProgress();
 }
 async function doImport() {
   if (busyImport) return;
@@ -2182,11 +2549,11 @@ async function doImport() {
     progress = $('import-progress'),
     meter = $('import-meter');
   try {
-    if (!files.length && !lid) throw Error('请先选择文件或文件夹');
-    if (files.length > 5000) throw Error('每次最多导入 5,000 个文件，请分批导入');
-    if (files.some(x => x.file.size > 20 * 1048576)) throw Error('单文件超过 20 MiB，请使用命令行导入');
-    if (files.reduce((s, x) => s + x.file.size, 0) > 256 * 1048576) throw Error('单次最多 256 MiB，请分批导入');
-    if (!lid && !$('import-name').value.trim()) throw Error('请输入图库名称');
+    if (!files.length && !lid) throw Error(tr('请先选择文件或文件夹'));
+    if (files.length > 5000) throw Error(tr('每次最多导入 5,000 个文件，请分批导入'));
+    if (files.some(x => x.file.size > 20 * 1048576)) throw Error(tr('单文件超过 20 MiB，请使用命令行导入'));
+    if (files.reduce((s, x) => s + x.file.size, 0) > 256 * 1048576) throw Error(tr('单次最多 256 MiB，请分批导入'));
+    if (!lid && !$('import-name').value.trim()) throw Error(tr('请输入图库名称'));
     const options = importOptionsFromUI();
     setImportBusy(true);
     meter.max = files.length || 1;
@@ -2196,10 +2563,10 @@ async function doImport() {
       committed = true;
       await load();
       $('import-dialog').close();
-      toast('导入规则已保存');
+      toast(tr('导入规则已保存'));
       return;
     }
-    progress.textContent = '准备导入…';
+    setImportProgress(() => tr('准备导入…'));
     session = (
       await api('import/begin', {
         name: $('import-name').value,
@@ -2210,18 +2577,18 @@ async function doImport() {
     ).id;
     let sent = 0;
     for (const batch of core.uploadBatches(files)) {
-      progress.textContent =
-        '正在导入 ' + (sent + 1) + (batch.length > 1 ? '–' + (sent + batch.length) : '') + ' / ' + files.length;
+      const span = sent + 1 + (batch.length > 1 ? '–' + (sent + batch.length) : '') + ' / ' + files.length;
+      setImportProgress(() => pair('正在导入 ', 'Importing ') + span);
       const payload = await Promise.all(batch.map(async item => ({ path: item.path, data: await readFile(item.file) })));
       await api('import/add', { id: session, files: payload });
       sent += batch.length;
       meter.value = sent;
     }
-    progress.textContent = options.auto_export ? '正在保存并生成离线 HTML…' : '正在保存素材…';
+    setImportProgress(() => (options.auto_export ? tr('正在保存并生成离线 HTML…') : tr('正在保存素材…')));
     const r = await api('import/commit', { id: session });
     session = null;
     committed = true;
-    progress.textContent = '已保存，正在刷新图库…';
+    setImportProgress(() => tr('已保存，正在刷新图库…'));
     // One state request and one render, even when importing thousands of files.
     if (view.mode !== 'library' || view.library !== r.library_id) pushLocation();
     view = newView('library', r.library_id);
@@ -2236,9 +2603,12 @@ async function doImport() {
   } catch (error) {
     if (committed) {
       $('import-dialog').close();
-      toast('已写入图库，显示未刷新，请点击刷新。' + error.message, true);
+      toast(
+        pair('已写入图库，显示未刷新，请点击刷新。', 'Saved. Refresh the library to see the change. ') + error.message,
+        true
+      );
     } else {
-      progress.textContent = '导入未完成，' + error.message;
+      setImportProgress(() => pair('导入未完成，', 'Import failed: ') + i18n.error(error));
       if (session) await api('import/cancel', { id: session }).catch(() => {});
     }
   } finally {
@@ -2266,7 +2636,7 @@ async function walkDropped(entry, prefix = '', skipRoot = false) {
     const batch = await readEntries(reader);
     if (!batch.length) break;
     for (const child of batch) result.push(...(await walkDropped(child, childPrefix)));
-    if (result.length > 5000) throw Error('单次最多导入 5000 个文件');
+    if (result.length > 5000) throw Error(tr('单次最多导入 5000 个文件'));
   }
   return result;
 }
@@ -2289,8 +2659,9 @@ function noteIdentity() {
 }
 function openNote(target) {
   noteTarget = target;
-  $('note-title').textContent = target.image ? target.image.title : target.group.name;
+  $('note-title').textContent = target.image ? target.image.title : groupLabel(target.group.name, target.group.library_id);
   $('note-text').value = (target.image || target.group).note || '';
+  attachmentStatus = null;
   $('attachment-progress').textContent = '';
   $('attachment-picker').value = '';
   renderAttachments();
@@ -2305,14 +2676,14 @@ function renderAttachments() {
     row.append(
       link(a.filename, a.url, a.filename),
       button('Finder', () => api('attachment/reveal', { id: a.id })),
-      button('移除', () => openDelete([{ kind: 'attachment', id: a.id, name: a.filename }]))
+      button(tr('移除'), () => openDelete([{ kind: 'attachment', id: a.id, name: a.filename }]))
     );
     row.oncontextmenu = e =>
       menu(
         [
-          ['下载', () => link(a.filename, a.url, a.filename).click()],
-          ['在 Finder 中显示', () => api('attachment/reveal', { id: a.id })],
-          ['永久删除…', () => openPurge('attachment', a.id, a.filename), 'danger'],
+          [tr('下载'), () => link(a.filename, a.url, a.filename).click()],
+          [tr('在 Finder 中显示'), () => api('attachment/reveal', { id: a.id })],
+          [tr('永久删除…'), () => openPurge('attachment', a.id, a.filename), 'danger'],
         ],
         e
       );
@@ -2348,9 +2719,9 @@ async function saveNote() {
     $('note-dialog').close();
     try {
       await load();
-      toast('备注已保存');
+      toast(tr('备注已保存'));
     } catch {
-      toast('备注已保存，请刷新图库。', true);
+      toast(tr('备注已保存，请刷新图库。'), true);
     }
     return true;
   } finally {
@@ -2358,13 +2729,29 @@ async function saveNote() {
     setNoteBusy(false);
   }
 }
+let attachmentStatus = null;
+function renderAttachmentProgress() {
+  if (!attachmentStatus) return;
+  const { finished, total, failed, refresh } = attachmentStatus;
+  const parts = [
+    pair('已保存 {n} / {total} 个附件', total === 1 ? 'Saved {n} / {total} attachment' : 'Saved {n} / {total} attachments', {
+      n: finished,
+      total,
+    }),
+  ];
+  if (failed) parts.push(failed.name + pair(' 上传未完成，', ' could not be uploaded: ') + i18n.error(failed.error));
+  if (refresh) parts.push(tr('请刷新图库查看已保存的附件'));
+  $('attachment-progress').textContent = parts.join(pair('。', '. '));
+}
 async function attachFiles(files) {
   if (busyNote || !files.length) return;
   setNoteBusy(true);
   const target = noteIdentity(),
     progress = $('attachment-progress');
+  attachmentStatus = null;
   let finished = 0,
-    failed = '';
+    failed = null,
+    refresh = false;
   try {
     for (const file of files) {
       let session;
@@ -2386,7 +2773,7 @@ async function attachFiles(files) {
         finished++;
       } catch (error) {
         if (session) await api('attachment/cancel', { id: session }).catch(() => {});
-        failed = file.name + ' 上传未完成，' + error.message;
+        failed = { name: file.name, error };
         break;
       }
     }
@@ -2395,10 +2782,11 @@ async function attachFiles(files) {
         await load();
         renderAttachments();
       } catch {
-        failed += (failed ? '。' : '') + '请刷新图库查看已保存的附件';
+        refresh = true;
       }
     }
-    progress.textContent = '已保存 ' + finished + ' / ' + files.length + ' 个附件' + (failed ? '。' + failed : '');
+    attachmentStatus = { finished, total: files.length, failed, refresh };
+    renderAttachmentProgress();
   } finally {
     $('attachment-picker').value = '';
     setNoteBusy(false);
@@ -2426,7 +2814,7 @@ bind('note-discard', () => {
 bind('note-save-leave', saveNote);
 bind('note-save', saveNote);
 window.figNestPendingWork = () => {
-  if (busyNote || busyImport || busyExport || organizeBusy || savingAll) return 'busy';
+  if (busyNote || busyImport || busyExport || organizeBusy || savingAll || languagePending) return 'busy';
   if (noteDirty()) return 'note';
   return window.figNestImageEdits.dirty() ? 'markup' : '';
 };
@@ -2435,7 +2823,7 @@ function bind(id, fn) {
     try {
       await fn(e);
     } catch (error) {
-      toast(error.message, true);
+      toast(error.localizedMessage?.() ?? i18n.error(error), true);
     }
   };
 }
@@ -2477,7 +2865,7 @@ bind('delete-confirm', async () => {
   await mutate('delete/batch', { targets: deleteTargets.map(({ kind, id }) => ({ kind, id })) });
   if ($('note-dialog').open) renderAttachments();
   $('delete-dialog').close();
-  toast('已移入回收区');
+  toast(tr('已移入回收区'));
 });
 $('purge-input').oninput = () => {
   $('purge-confirm').disabled = $('purge-input').value !== purgeTarget?.confirm;
@@ -2490,7 +2878,7 @@ bind('purge-confirm', async () => {
     $('purge-dialog').close();
     await load();
     if ($('note-dialog').open) renderAttachments();
-    toast(r.cleanup_errors.length ? '记录已移除；部分副本清理失败' : '已永久移除图库内记录');
+    toast(r.cleanup_errors.length ? tr('记录已移除；部分副本清理失败') : tr('已永久移除图库内记录'));
   } finally {
     $('purge-confirm').disabled = false;
   }
@@ -2501,15 +2889,16 @@ bind('viewer-size', () => {
   imageEditors.forEach(e => (original ? e.original(false) : e.fit(false)));
   document.querySelectorAll('.viewer-image:not(.image-editor)').forEach(w => w.classList.toggle('original', original));
   control.dataset.original = String(original);
-  control.textContent = (previewRows.length > 1 ? '全部' : '') + (original ? '适应窗口' : '原始尺寸');
+  control.textContent =
+    previewRows.length > 1 ? (original ? tr('全部适应窗口') : tr('全部原始尺寸')) : original ? tr('适应窗口') : tr('原始尺寸');
 });
 bind('viewer-back', () => openViewer(comparisonReturn, [], comparisonReturnLayout, null, comparisonContext));
 bind('viewer-save-all', async () => {
   savingAll = true;
   updateViewerState();
   try {
-    if (await window.figNestImageEdits.save()) toast('已保存所有图片标注');
-    else toast('仍有未保存的修改', true);
+    if (await window.figNestImageEdits.save()) toast(tr('已保存所有图片标注'));
+    else toast(tr('仍有未保存的修改'), true);
   } finally {
     savingAll = false;
     updateViewerState();
@@ -2517,12 +2906,12 @@ bind('viewer-save-all', async () => {
 });
 bind('viewer-fullscreen', () => {
   const full = $('viewer').classList.toggle('fill-window');
-  $('viewer-fullscreen').textContent = full ? '恢复窗口' : '铺满窗口';
+  $('viewer-fullscreen').textContent = full ? tr('恢复窗口') : tr('铺满窗口');
 });
 $('viewer-link').onchange = () => {
   if ($('viewer-link').checked && activeImageEditor) syncComparisonView(activeImageEditor, activeImageEditor.viewSnapshot());
 };
-$('viewer-link-label').title = '按图片相对位置和放大倍数联动；像素测距仍按各自图片计算。';
+$('viewer-link-label').title = tr('按图片相对位置和放大倍数联动；像素测距仍按各自图片计算。');
 bind('viewer-prev', () => neighbor(-1));
 bind('viewer-next', () => neighbor(1));
 for (const id of ['export-library', 'export-folder', 'export-hidden']) $(id).onchange = exportCount;
@@ -2530,12 +2919,15 @@ bind('export-run', runExport);
 bind('import-run', doImport);
 bind('import-open', () => openImport(view.library, view.folder && folder(view.folder)?.kind === 'manual' ? view.folder : ''));
 $('import-target').onchange = () => fillImportPreset($('import-target').value);
+$('import-name').oninput = () => $('import-name').removeAttribute('data-default-name');
 for (const id of ['file-picker', 'directory-picker'])
   $(id).onchange = e => {
     const files = [...e.target.files];
     selectFiles(files.map(file => ({ file, path: uploadPath(file) })));
-    if (!$('import-target').value && files[0]?.webkitRelativePath)
+    if (!$('import-target').value && files[0]?.webkitRelativePath) {
       $('import-name').value = files[0].webkitRelativePath.split('/')[0];
+      $('import-name').removeAttribute('data-default-name');
+    }
   };
 $('attachment-picker').onchange = e => attachFiles([...e.target.files]);
 for (const type of ['dragenter', 'dragover'])
@@ -2577,11 +2969,11 @@ document.addEventListener('drop', async e => {
   try {
     const files = await droppedFiles(e.dataTransfer);
     if (busyImport) return;
-    if (!files.length) throw Error('未收到文件');
+    if (!files.length) throw Error(tr('未收到文件'));
     if (!$('import-dialog').open) openImport(view.library, folder(view.folder)?.kind === 'manual' ? view.folder : '');
     selectFiles(files);
   } catch (error) {
-    toast(error.message, true);
+    toast(error.localizedMessage?.() ?? i18n.error(error), true);
   }
 });
 bind('export-open', () => openExport(view.library, view.folder));
@@ -2598,7 +2990,7 @@ bind('nav-back', () => travel(true));
 bind('nav-forward', () => travel(false));
 bind('drawer-shade', dismissDrawer);
 bind('settings-toolbar', () => openSettings());
-bind('backup', async () => toast('数据库备份：' + (await api('backup', {})).path));
+bind('backup', async () => toast(pair('数据库备份：', 'Database backup: ') + (await api('backup', {})).path));
 bind('shortcuts', () => $('shortcuts-dialog').showModal());
 function applySearch() {
   const search = $('global-search').value;
@@ -2654,7 +3046,8 @@ bind('markup-save-leave', async () => {
     $('markup-leave').close();
     action?.();
   } catch (error) {
-    $('markup-leave-error').textContent = error.message;
+    $('markup-leave-error').lastError = error;
+    $('markup-leave-error').textContent = error.localizedMessage?.() ?? i18n.error(error);
     $('markup-leave-error').hidden = false;
   } finally {
     b.disabled = false;
@@ -2772,7 +3165,7 @@ document.addEventListener('keydown', e => {
     compareSelected();
   } else if (e.key === 'Backspace' && mod && selected.size) {
     e.preventDefault();
-    if (selected.size > 5000) return toast('每次最多移动 5,000 项，请先缩小选择范围。', true);
+    if (selected.size > 5000) return toast(tr('每次最多移动 5,000 项，请先缩小选择范围。'), true);
     openDelete([...selected].map(id => ({ kind: 'image', id, name: image(id).title })));
   } else if (e.key === 'Escape' && selected.size) clearSelection();
 });
@@ -2798,7 +3191,7 @@ window.figNestOpenAsset = async query => {
     await load();
     const target = FigNestNavigation.parse(query);
     const row = image(target.id);
-    if (!row || !core.isImage(row)) throw Error('选定资产不存在或不是可标注图片');
+    if (!row || !core.isImage(row)) throw Error(tr('选定资产不存在或不是可标注图片'));
     FigNestNavigation.verify(target, await api('markup?id=' + encodeURIComponent(target.id)));
     guardViewer(() => {
       selected = new Set([row.id]);
@@ -2814,16 +3207,17 @@ window.figNestOpenAsset = async query => {
     return true;
   } catch (error) {
     if (!db.version) throw error;
-    toast(error.message, true);
+    toast(error.localizedMessage?.() ?? i18n.error(error), true);
     return false;
   }
 };
 window.addEventListener('hashchange', () => {
-  if (location.hash.startsWith('#asset?')) window.figNestOpenAsset(location.hash.slice(7)).catch(e => toast(e.message, true));
+  if (location.hash.startsWith('#asset?'))
+    window.figNestOpenAsset(location.hash.slice(7)).catch(e => toast(i18n.error(e), true));
 });
 const startup = location.hash.startsWith('#asset?') ? window.figNestOpenAsset(location.hash.slice(7)) : load();
 startup.catch(e => {
   $('content').setAttribute('aria-busy', 'false');
-  $('content').replaceChildren(empty('无法载入图库', button('重试', load)));
-  toast('加载失败：' + e.message, true);
+  $('content').replaceChildren(empty(tr('无法载入图库'), button(tr('重试'), load)));
+  toast(pair('加载失败：', 'Could not load the library: ') + e.message, true);
 });

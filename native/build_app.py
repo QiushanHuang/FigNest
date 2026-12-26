@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timezone
 import json
+from importlib.metadata import distribution
 import os
 from pathlib import Path
 import plistlib
@@ -12,6 +13,12 @@ import sys
 import tempfile
 
 SKILL = Path(__file__).resolve().parents[1]
+UI_ASSETS = (
+    'library.html', 'workspace.css', 'workspace.js', 'workspace-core.js', 'workspace-icons.js',
+    'i18n.js', 'workspace-text.js', 'messages.json', 'native-navigation.js', 'settings.js',
+    'viewer.html', 'logo.svg', 'icon.png', 'app-info.json', 'image-tools-core.js',
+    'image-tools.js', 'image-tools.css',
+)
 
 
 def app_info():
@@ -56,11 +63,14 @@ def sync_ui(output):
                    if (folder / 'library.html').is_file()), None)
     if target is None:
         raise RuntimeError('installed HTML asset is missing')
+    missing = [name for name in UI_ASSETS if not (SKILL / 'assets' / name).is_file()]
+    if missing:
+        raise RuntimeError('Incomplete UI source package: ' + ', '.join(missing))
     history = output / 'Contents/Resources/previous-ui'
     history.mkdir(exist_ok=True)
     previous = history / datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%f')
     previous.mkdir()
-    for name in ('library.html', 'workspace.css', 'workspace.js', 'workspace-core.js', 'workspace-icons.js', 'native-navigation.js', 'settings.js', 'viewer.html', 'logo.svg', 'icon.png', 'app-info.json', 'image-tools-core.js', 'image-tools.js', 'image-tools.css'):
+    for name in UI_ASSETS:
         if (target / name).exists():
             shutil.copy2(target / name, previous / name)
         shutil.copy2(SKILL / 'assets' / name, target / name)
@@ -76,6 +86,72 @@ def preview_info(info):
     info.pop('CFBundleURLTypes', None)
     info.pop('FigNestExactNavigationVersion', None)
     return info
+
+
+def bundle_localizations(resources, info, preview):
+    """The OS chooses the display name. The window uses the library language."""
+    display_names = {
+        'en': 'FigNest Preview' if preview else 'FigNest',
+        'zh-Hans': '图匣预览' if preview else 'FigNest · 图匣',
+    }
+    # Let Finder compare the nonlocalized name to the original on-disk
+    # bundle name before consulting the per-language display names.
+    if not preview:
+        info['CFBundleDisplayName'] = '图匣'
+    info['CFBundleDevelopmentRegion'] = 'en'
+    info['CFBundleLocalizations'] = list(display_names)
+    for language, display in display_names.items():
+        folder = resources / (language + '.lproj')
+        folder.mkdir(exist_ok=True)
+        strings = {'CFBundleDisplayName': display}
+        (folder / 'InfoPlist.strings').write_bytes(plistlib.dumps(strings, fmt=plistlib.FMT_BINARY))
+
+
+def runtime_licenses():
+    pyinstaller = distribution('pyinstaller')
+    python = sys.version.split()[0]
+    candidates = [Path(os.__file__).parent / 'LICENSE.txt', Path(sys.base_prefix) / 'LICENSE',
+                  SKILL / 'assets/licenses' / f'Python-{python}-LICENSE.txt']
+    psf = next((p for p in candidates if p.is_file()), None)
+    copies = [Path(pyinstaller.locate_file(f)) for f in pyinstaller.files or () if f.name == 'COPYING.txt']
+    copies.append(SKILL / 'assets/licenses' / f'PyInstaller-{pyinstaller.version}-COPYING.txt')
+    copying = next((p for p in copies if p.is_file()), None)
+    if not psf or not copying:
+        raise RuntimeError(f'Could not find the matching licenses for Python {python} and PyInstaller {pyinstaller.version}')
+    return psf, copying, pyinstaller.version
+
+
+def write_runtime(resources, release, preview):
+    """Include the build interpreter's licenses and inventory in both variants."""
+    import decimal
+    import pyexpat
+    import sqlite3
+    import ssl
+    psf, copying, bootloader = runtime_licenses()
+    shutil.copy2(psf, resources / 'PYTHON-LICENSE.txt')
+    licenses = resources / 'assets/licenses'
+    licenses.mkdir(exist_ok=True, parents=True)
+    loader_notice = f'PyInstaller-{bootloader}-COPYING.txt'
+    shutil.copy2(copying, licenses / loader_notice)
+    variant = 'preview' if preview else 'macOS'
+    default = '~/Pictures/FigNest Preview' if preview else '~/Pictures/ImageCollectionViewer'
+    libraries = sorted({p.name for p in (resources / 'backend').rglob('*.dylib') if p.is_file()})
+    lines = [
+        f"FigNest {variant} {release['version']} ({release['build']})",
+        'Runtime versions on the build host / 构建时运行环境',
+        f'Python {sys.version.split()[0]} (PYTHON-LICENSE.txt)',
+        f'PyInstaller {bootloader} (assets/licenses/{loader_notice})',
+        ssl.OPENSSL_VERSION,
+        f'SQLite {sqlite3.sqlite_version}',
+        f'Expat {pyexpat.EXPAT_VERSION}',
+        f'mpdecimal {decimal.__libmpdec_version__}',
+        f'Default library / 默认图库    {default}',
+        'Bundled dynamic libraries / 随包动态库',
+        *libraries,
+        'THIRD_PARTY_NOTICES.md',
+    ]
+    runtime = resources / ('PREVIEW_RUNTIME.txt' if preview else 'LOCAL_RUNTIME.txt')
+    runtime.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
 def build(output, replace=False, preview=False):
@@ -112,7 +188,7 @@ def build(output, replace=False, preview=False):
     if notices.is_file():
         shutil.copy2(notices, app_resources / notices.name)
         shutil.copytree(SKILL / 'assets/licenses', app_resources / 'assets/licenses')
-    info = {'CFBundleName': release['name'], 'CFBundleDisplayName': release['display_name'],
+    info = {'CFBundleName': release['name'],
             'CFBundleExecutable': '图匣', 'CFBundleIdentifier': 'local.joshua.tuxia',
             'CFBundleIconFile': 'AppIcon', 'CFBundlePackageType': 'APPL', 'CFBundleShortVersionString': release['version'],
             'CFBundleVersion': release['build'], 'NSHumanReadableCopyright': release['copyright'],
@@ -122,22 +198,8 @@ def build(output, replace=False, preview=False):
             'FigNestExactNavigationVersion': 1}
     if preview:
         info = preview_info(info)
-        runtime = app_resources / 'PREVIEW_RUNTIME.txt'
-        import importlib.metadata
-        import sqlite3
-        import ssl
-        runtime.write_text(
-            'FigNest local preview ' + release['version'] + ' (' + release['build'] + ')\n'
-            'The following inventory applies to this preview. The accompanying release notices refer to older builds.\n'
-            'Python ' + sys.version + ' (see PYTHON-LICENSE.txt)\n'
-            'PyInstaller ' + importlib.metadata.version('pyinstaller') + ' (see assets/licenses)\n'
-            + ssl.OPENSSL_VERSION + ' (Apache 2.0, see assets/licenses)\n'
-            'SQLite ' + sqlite3.sqlite_version + ' (public domain)\n'
-            'Default preview library: ~/Pictures/FigNest Preview\n'
-        )
-        license_file = Path(os.__file__).parent / 'LICENSE.txt'
-        if license_file.is_file():
-            shutil.copy2(license_file, app_resources / 'PYTHON-LICENSE.txt')
+    bundle_localizations(app_resources, info, preview)
+    write_runtime(app_resources, release, preview)
     with (app / 'Contents/Info.plist').open('wb') as file:
         plistlib.dump(info, file)
     run(['/usr/bin/codesign', '--force', '--deep', '--sign', '-', str(app)])

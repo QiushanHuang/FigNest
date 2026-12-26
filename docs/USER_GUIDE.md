@@ -3,17 +3,25 @@
 
 [English](#english) · [简体中文](#中文)
 
-The 4.4.0 Mac download requires Apple Silicon and macOS 27+ and includes its runtime.
-The source browser edition needs Python 3.10+. The following guide describes the 4.5.0 preview.
-The isolated Mac preview uses `~/Pictures/FigNest Preview` by default. It opens separately from the regular library.
+The 4.6.0 Mac download requires Apple Silicon and macOS 27+ and includes its runtime.
+The browser edition requires Python 3.10+ on macOS or Linux.
+
+## Choose your language
+
+Use the **globe** in the main toolbar or preview, or open **Settings → Display → Language** (⌘, on a Mac). The globe shows the current language. On small screens it may show just a language code.
+
+- **English** and **Simplified Chinese** apply immediately and persist in the data directory. Other windows read the change when they regain focus.
+- **System default** uses Chinese for a Chinese system or browser language, and English otherwise. New databases start in this mode. Databases created by older versions retain Chinese until you change it.
+- Switching keeps the current selection, annotation coordinates, view positions, notes and drafts intact. Finder and some system file picker controls use the macOS language.
+- Readers can change the language in newly exported offline HTML for the current session. The source library and saved HTML are unchanged.
 
 ## 1. Start a library
 
-The published Mac app comes in a DMG or ZIP. Open the DMG and drag **图匣.app** into Applications, or extract the ZIP and move the app there. The [4.4.0 packages](https://github.com/QiushanHuang/FigNest/releases/tag/v4.4.0) also include source code, an optional `image-collection-viewer` skill and checksums as separate downloads.
+The published Mac app comes in a DMG or ZIP. It is ad-hoc signed and has no Apple notarization. Open the DMG and drag **图匣.app** into Applications, or extract the ZIP and move the app there. The [4.6.0 packages](https://github.com/QiushanHuang/FigNest/releases/tag/v4.6.0) also include source code, an optional `image-collection-viewer` skill and checksums as separate downloads.
 
-Click **＋ 导入 / Import**. Choose individual files or a directory, select an existing library or name a new one, then import. The result reports new, updated and skipped items. Reimport into the same library to retain its curation.
+Click **Import**. Choose individual files or a directory, select an existing library or name a new one, then import. The result reports new, updated and skipped items. Reimport into the same library to retain its curation.
 
-Expand **Import options** and choose **Keep directory hierarchy** to create virtual folders matching the selected directory structure. Assign an existing folder to keep a particular project under a stable parent. Add comma-separated tags and choose whether each import should also generate an offline HTML.
+Expand **Import options** and choose **Keep folder hierarchy** to create virtual folders matching the selected directory structure. Assign an existing folder to keep a particular project under a stable parent. Add comma-separated tags and choose whether each import should also generate an offline HTML.
 
 ## 2. Organize and find
 
@@ -22,7 +30,7 @@ Expand **Import options** and choose **Keep directory hierarchy** to create virt
 - Check boxes or use ⌘A for the current filtered result. Shift-select covers a continuous range. Selection remains when switching libraries.
 - The bottom selection bar stays available while scrolling. View all selected items, including ones outside the current filters, then return to your original view. Use folders, tags, favorites or More for batch actions. The folder picker supports search and partial-membership feedback.
 - Right-click a card or folder for contextual actions. Compare appears when 2–4 selected items are images. Permanent removal is kept in recovery.
-- Search matches titles, paths, notes, tags and metadata within the displayed scope. Remove filter chips or clear filters; an empty result can search all assets with the same keywords. Use **保存筛选 / Save filters** in All assets, a library or Favorites to create a smart folder. Folder membership, Unfiled, Duplicates and Hidden cannot currently be represented by a saved filter.
+- Search matches titles, paths, notes, tags and metadata within the displayed scope. Remove filter chips or clear filters; an empty result can search all assets with the same keywords. Use **Save filters** in All assets, a library or Favorites to create a smart folder. Folder membership, Unfiled, Duplicates and Hidden cannot currently be represented by a saved filter.
 - Back and Forward (⌘[ / ⌘]) restore the previous scope, filters, page and scroll position. Arrow keys, Home/End and Page Up/Down move across results. Enter opens one item. Space on a selected thumbnail browses the selection when several items are selected.
 - A missing metadata field is separate from a field containing the literal text “未标注”. Only the latter can be saved in a smart folder. You can filter by an exact tag.
 - Batch edits and moves to recovery accept up to 5,000 items per operation. Narrow the selection first if you have more.
@@ -30,17 +38,17 @@ Expand **Import options** and choose **Keep directory hierarchy** to create virt
 
 ## 3. Compare and annotate
 
-Select 2–4 image items, then **right-click → 并排比较 / Compare**, click Compare in the persistent selection bar, or press ⌘Enter. Click a pane to make it the current image; a blue outline identifies it. The shared toolbar controls that image. Choose automatic/one-row/two-column layout (two columns for 3–4 images), optional relative zoom/pan linking, and fill-window view. **View alone → Return to comparison** restores the group, layout, active image, relative view positions and link setting. Previous and next stay within that comparison.
+Select 2–4 image items, then **right-click → Compare**, click Compare in the persistent selection bar, or press ⌘Enter. Click a pane to make it the current image; a blue outline identifies it. The shared toolbar controls that image. Choose automatic/one-row/two-column layout (two columns for 3–4 images), optional relative zoom/pan linking, and fill-window view. **View alone → Back to comparison** restores the group, layout, active image, relative view positions and link setting. Previous and next stay within that comparison.
 
-Pan (**V**), box zoom (**Z**), pixel distance (**R**), fit, 100%, pixel rulers and annotation visibility remain available with the annotation panel closed. Hold Space for temporary pan. Expand **标注工具 / Annotation tools** for arrows (**A**), lines (**L**), rectangles (**M**), ellipses (**O**), freehand (**B**), text (**T**), horizontal (**H**) and vertical (**G**) reference lines. These keys act on the current image and do not interrupt typing in text fields.
+Pan (**V**), box zoom (**Z**), pixel distance (**R**), fit, 100%, pixel rulers and annotation visibility remain available with the annotation panel closed. Hold Space for temporary pan. Expand **Annotation tools** for arrows (**A**), lines (**L**), rectangles (**M**), ellipses (**O**), freehand (**B**), text (**T**), horizontal (**H**) and vertical (**G**) reference lines. These keys act on the current image and do not interrupt typing in text fields.
 
-For text, enter the content and click the image to place it; Escape cancels an unplaced draft. Draw inside the image. Use Select to move a mark, Delete to remove the selected mark, and Undo/Redo to recover edits. **Clear annotations** clears the current image and can be undone. Choose **Expand annotations by default** in the panel or Display settings; observation tools stay available either way.
+For text, enter the content and click the image to place it; Escape cancels an unplaced draft. Draw inside the image. Use Select to move a mark, Delete to remove the selected mark, and Undo/Redo to recover edits. **Clear annotations** clears the current image and can be undone. Choose **Open annotation tools by default** in the panel or Display settings; observation tools stay available either way.
 
-Save explicitly with **保存标注 / Save annotations** or ⌘S / Ctrl+S, including when the text field has focus. Comparison offers **保存全部 / Save all**. Save state is separate from coordinates and mode. A close/navigation/quit/reload guard protects unsaved edits. On an error or version conflict, keep the editor open; failed saves preserve edits. An unplaced text draft must be placed or canceled before saving.
+Save explicitly with **Save annotations** or ⌘S / Ctrl+S, including when the text field has focus. Comparison offers **Save all**. Save state is separate from coordinates and mode. A close/navigation/quit/reload guard protects unsaved edits. On an error or version conflict, keep the editor open; failed saves preserve edits. An unplaced text draft must be placed or canceled before saving.
 
 Export a marked PNG or annotation JSON for an independent copy of the marks. Saved annotations use original decoded pixel coordinates and remain separate from source bytes. Pixel distances are not calibrated physical measurements. New offline HTML exports show saved marks read-only; editing or creating marks requires the live library.
 
-Open **Notes and attachments** from the inspector or context menu. Save the note explicitly. Closing a draft offers Save, Discard or Continue. Uploads persist independently, even if you discard the text or a later upload fails. Right-click a source-group button within a library to favorite or annotate the whole group.
+Open **Notes & attachments** from the inspector or context menu. Save the note explicitly. Closing a draft offers Save, Discard or Continue. Uploads persist independently, even if you discard the text or a later upload fails. Right-click a source-group button within a library to favorite or annotate the whole group.
 
 ## 4. Settings
 
@@ -48,7 +56,7 @@ The toolbar button and native **FigNest → Settings… / ⌘,** reach the same 
 
 | Tab | Options |
 | --- | --- |
-| Display | Light/dark appearance, grid/list, thumbnail size, sorting, inspector, default annotation expansion |
+| Display | Language, light/dark appearance, grid/list, thumbnail size, sorting, inspector, default annotation expansion |
 | Import & export | Per-library target folder, tags, directory hierarchy, automatic HTML |
 | Storage | Data location, managed-file/database sizes, open folder, database backup |
 | About | Version, build, copyright and maintainer |
@@ -65,9 +73,9 @@ The HTML contains the chosen image/general-file bytes and saved annotations. Ord
 
 ## 6. Recovery, backup and update
 
-**Move to recovery** removes an item from ordinary views and allows restoration. A folder operation affects its virtual subtree; the member assets stay in the library. Removing a folder also clears import destinations pointing into that subtree, so future imports can continue.
+**Move to Recovery** removes an item from ordinary views and allows restoration. A folder operation affects its virtual subtree; the member assets stay in the library. Removing a folder also clears import destinations pointing into that subtree, so future imports can continue.
 
-**Permanently remove** and **Empty recovery** show a current item count and require a typed phrase. They remove FigNest records and unreferenced managed data, not the source files or previously exported HTML.
+**Delete permanently** and **Empty Recovery** show a current item count and require a typed phrase. They remove FigNest records and unreferenced managed data, not the source files or previously exported HTML.
 
 Save notes and marks, finish transfers and close the live viewers. For the regular Mac app installed in Applications, stop its service with the bundled backend.
 
@@ -81,7 +89,7 @@ Copy the entire data directory, including the database, managed files and export
 
 ## 7. Command-line automation
 
-Run `python3 scripts/library.py --help`. Use `state` for exact IDs, `import` or `refresh` for repeatable ingestion, and `export` for snapshots. See [automation](automation.md) and [metadata configuration](../references/configuration.md). The local service uses a loopback address; do not expose it on a shared network.
+Run `python3 scripts/library.py --language en --help`. Use `state` for exact IDs, `import` or `refresh` for repeatable ingestion, and `export` for snapshots. See [automation](automation.md) and [metadata configuration](../references/configuration.md). The local service uses a loopback address; do not expose it on a shared network.
 
 ---
 <a id="中文"></a>
@@ -89,13 +97,21 @@ Run `python3 scripts/library.py --help`. Use `state` for exact IDs, `import` or 
 
 [English](#english) · [简体中文](#中文)
 
-4.4.0 Mac 下载包要求 Apple Silicon 与 macOS 27+，自带运行环境。
-下文介绍 4.5.0 预览版。独立 Mac 预览应用默认使用 `~/Pictures/FigNest Preview`，与日常图库分开。
-源码网页版需要 Python 3.10+。
+4.6.0 Mac 下载包要求 Apple Silicon 与 macOS 27+，自带运行环境。
+应用使用本地临时签名，尚未经过 Apple 公证。源码网页版支持 macOS 或 Linux，需要 Python 3.10+。
+
+### 选择界面语言
+
+点击主窗口或预览窗口工具栏的**地球图标**，或打开**设置 → 显示 → 界面语言**。Mac 快捷键为 ⌘,。地球旁显示当前语言，窄屏可能只显示语言简称。
+
+- **简体中文**与 **English** 即时生效，偏好保存在当前数据目录。其他窗口重新获得焦点时读取更新。
+- **跟随系统**根据系统或浏览器语言选择界面，中文环境使用简体中文，其他环境使用英文。新建的数据目录默认跟随系统，旧图库沿用中文，直到主动切换。
+- 切换时保留所选素材、标注坐标、观察位置、备注和草稿。Finder 与系统文件选择框的部分按钮由 macOS 控制语言。
+- 新导出的离线 HTML 支持读者在当前页面切换语言。读者的操作不会改写图库或原 HTML。
 
 ### 1. 建立图库
 
-正式 Mac 应用可通过 DMG 或 ZIP 安装。打开 DMG，把 **图匣.app** 拖到“应用程序”目录，或先解压 ZIP 再移动应用。[4.4.0 下载页](https://github.com/QiushanHuang/FigNest/releases/tag/v4.4.0)还提供单独的源码包、可选的 `image-collection-viewer` 技能包和校验值。
+正式 Mac 应用可通过 DMG 或 ZIP 安装。打开 DMG，把 **图匣.app** 拖到“应用程序”目录，或先解压 ZIP 再移动应用。[4.6.0 下载页](https://github.com/QiushanHuang/FigNest/releases/tag/v4.6.0)还提供单独的源码包、可选的 `image-collection-viewer` 技能包和校验值。
 
 点击**＋ 导入**，选择文件或目录，指定已有图库或填写新名称。导入结果会显示新增、更新和跳过数量。更新已有集合时请选择同一个图库，以保留之前的整理。
 
@@ -134,7 +150,7 @@ Run `python3 scripts/library.py --help`. Use `state` for exact IDs, `import` or 
 
 | 分类 | 内容 |
 | --- | --- |
-| 显示 | 深浅外观、网格/列表、缩略图、排序、详情面板、标注默认展开 |
+| 显示 | 界面语言、深浅外观、网格/列表、缩略图、排序、详情面板、标注默认展开 |
 | 导入与导出 | 各图库的默认目录、标签、目录层级和自动 HTML |
 | 存储 | 数据位置、托管文件和数据库大小、打开目录、数据库备份 |
 | 关于 | 版本、构建号、版权与维护者 |
@@ -167,4 +183,4 @@ HTML 内嵌所选图片、普通文件内容及保存的说明。普通文件以
 
 ### 7. 命令行自动化
 
-运行 `python3 scripts/library.py --help`。用 `state` 查看准确 ID，通过 `import` 或 `refresh` 重复导入，用 `export` 生成快照。详见[自动化接口](automation.md)和[元数据配置](../references/configuration.md)。服务仅监听本机，不要暴露到共享网络。
+运行 `python3 scripts/library.py --language zh-CN --help`。用 `state` 查看准确 ID，通过 `import` 或 `refresh` 重复导入，用 `export` 生成快照。详见[自动化接口](automation.md)和[元数据配置](../references/configuration.md)。服务仅监听本机，不要暴露到共享网络。

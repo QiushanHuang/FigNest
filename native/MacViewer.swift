@@ -2,6 +2,19 @@ import AppKit
 import Foundation
 import WebKit
 
+// WKUserContentController owns its handlers. Keep a weak reference back to the
+// delegate so the web view and its owner can be released together.
+@MainActor
+private final class LanguageHandler: NSObject, WKScriptMessageHandler {
+    static let name = "figNestLanguage"
+    weak var owner: ViewerApplication?
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.name == Self.name else { return }
+        owner?.receiveLanguage(message)
+    }
+}
+
 final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate, WKUIDelegate, WKNavigationDelegate, WKDownloadDelegate {
     private var window: NSWindow?
     private var webView: WKWebView?
@@ -13,42 +26,49 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     private var approvedClose = false
     private var checkingEdits = false
 
+    private var menus: FigNestMenu?
+    private var language = FigNestLanguage.system()
+    private let launchDefaults: UserDefaults? = ProcessInfo.processInfo.environment["FIGNEST_DATA_DIR"] == nil ? .standard : nil
+
+    fileprivate func receiveLanguage(_ message: WKScriptMessage) {
+        guard let webView, message.webView === webView else { return }
+        let frame = message.frameInfo
+        let origin = frame.securityOrigin
+        guard let next = FigNestLanguage.message(
+            message.body, mainFrame: frame.isMainFrame, scheme: origin.protocol,
+            host: origin.host, port: origin.port, boundPort: serverPort, page: webView.url
+        ) else { return }
+        next.remember(in: launchDefaults)
+        guard language != next else { return }
+        language = next
+        menus?.setLanguage(next)
+        window?.title = next.applicationName(preview: preview)
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
-        let menu = NSMenu()
-        let appItem = NSMenuItem()
-        let appMenu = FigNestMenu.make(target: self, about: #selector(showAbout(_:)), settings: #selector(showSettings(_:)))
-        appItem.submenu = appMenu
-        NSApp.servicesMenu = appMenu.items.first(where: { $0.title == "服务" })?.submenu
-        menu.addItem(appItem)
-        let editItem = NSMenuItem()
-        let editMenu = NSMenu(title: "编辑")
-        editMenu.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
-        editMenu.addItem(NSMenuItem.separator())
-        editMenu.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editItem.submenu = editMenu
-        menu.addItem(editItem)
-        let viewItem = NSMenuItem()
-        let viewMenu = NSMenu(title: "查看")
-        let reloadItem = NSMenuItem(title: "刷新", action: #selector(reloadPage(_:)), keyEquivalent: "r")
-        reloadItem.target = self
-        viewMenu.addItem(reloadItem)
-        viewItem.submenu = viewMenu
-        menu.addItem(viewItem)
-        NSApp.mainMenu = menu
+        // The library setting takes precedence as soon as the workspace loads.
+        // Cache only the resolved language for the launch panel, never the path.
+        language = FigNestLanguage.launch(using: launchDefaults)
+        let menu = FigNestMenu(target: self, about: #selector(showAbout(_:)), settings: #selector(showSettings(_:)),
+                               reload: #selector(reloadPage(_:)), language: language)
+        menus = menu
+        NSApp.mainMenu = menu.main
+        NSApp.servicesMenu = menu.services
 
         let configuration = WKWebViewConfiguration()
         if preview { configuration.websiteDataStore = .nonPersistent() }
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
+        let handler = LanguageHandler()
+        handler.owner = self
+        configuration.userContentController.add(handler, name: LanguageHandler.name)
         let web = WKWebView(frame: .zero, configuration: configuration)
         web.uiDelegate = self
         web.navigationDelegate = self
         self.webView = web
         let frame = NSRect(x: 0, y: 0, width: 1220, height: 800)
         let window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = preview ? "FigNest · 图匣预览" : "FigNest · 图匣"
+        window.title = language.applicationName(preview: preview)
         window.delegate = self
         window.minSize = NSSize(width: 720, height: 520)
         window.center()
@@ -61,7 +81,7 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         progress.style = .spinning
         progress.controlSize = .regular
         progress.translatesAutoresizingMaskIntoConstraints = false
-        progress.setAccessibilityLabel("正在打开图库")
+        progress.setAccessibilityLabel(language.text("正在打开图库", "Opening library"))
         web.addSubview(progress)
         NSLayoutConstraint.activate([
             progress.centerXAnchor.constraint(equalTo: web.centerXAnchor),
@@ -69,15 +89,15 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         ])
         progress.startAnimation(nil)
         guard let resources = Bundle.main.resourceURL else {
-            showError("未找到应用资源。", startup: true)
+            showError(language.text("未找到应用资源。", "Application resources are missing."), startup: true)
             return
         }
         let backend = resources.appendingPathComponent("backend/library-backend")
         let location = preview ? "Pictures/FigNest Preview" : "Pictures/ImageCollectionViewer"
         let data = ProcessInfo.processInfo.environment["FIGNEST_DATA_DIR"].map { URL(fileURLWithPath: $0) } ??
             FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(location)
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let result = Self.startOrReuseServer(backend: backend, data: data)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self, language] in
+            let result = Self.startOrReuseServer(backend: backend, data: data, language: language)
             DispatchQueue.main.async { [weak self] in
                 progress.stopAnimation(nil)
                 progress.removeFromSuperview()
@@ -105,21 +125,24 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
         checkingEdits = true
         web.evaluateJavaScript("window.figNestPendingWork?.() ?? (window.figNestImageEdits?.dirty() ? 'markup' : '')") { [weak self] value, error in
             guard let self else { completion(false); return }
-            guard error == nil else { self.checkingEdits = false; completion(false); return }
+            guard error == nil else {
+                self.checkingEdits = false
+                self.showError(self.language.text("无法核对未保存的更改。请返回图库后重试。",
+                                                  "Could not check unsaved changes. Return to the library and try again."))
+                completion(false)
+                return
+            }
             guard let kind = value as? String, !kind.isEmpty else { self.checkingEdits = false; completion(true); return }
+            let language = self.language
             if kind == "busy" {
                 self.checkingEdits = false
-                self.showError("正在保存或传输文件，请在操作完成后重试。")
+                self.showError(language.text("正在保存或传输文件，请在操作完成后重试。",
+                                             "Files are being saved or transferred. Try again when the operation finishes."))
                 completion(false)
                 return
             }
             let note = kind == "note"
-            let alert = NSAlert()
-            alert.messageText = note ? "备注尚未保存" : "图片标注尚未保存"
-            alert.informativeText = note ? "放弃编辑会丢失本次文字修改。已上传的附件会保留。" : "保存标注后继续，或返回图片继续编辑。"
-            alert.addButton(withTitle: "保存并继续")
-            alert.addButton(withTitle: "继续编辑")
-            alert.addButton(withTitle: "放弃编辑")
+            let alert = language.unsavedAlert(note: note)
             let response = alert.runModal()
             if response == .alertFirstButtonReturn {
                 let save = note ? "return await saveNote();" : "return await window.figNestImageEdits.save();"
@@ -127,7 +150,10 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                     self.checkingEdits = false
                     switch result {
                     case .success(let value): completion(value as? Bool == true)
-                    case .failure(let error): self.showError(error.localizedDescription); completion(false)
+                    case .failure:
+                        self.showError(language.text("保存失败，已保留本次编辑。请返回图库查看详情并重试。",
+                                                     "Saving failed. Your edits are still open. Check the library and try again."))
+                        completion(false)
                     }
                 }
             } else if response == .alertThirdButtonReturn {
@@ -155,14 +181,7 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
 
     @objc private func showAbout(_ sender: Any?) {
         let info = Bundle.main.infoDictionary ?? [:]
-        let credits = NSAttributedString(string: "Organize, compare and present your visual work.\nQiushan · @QiushanHuang",
-                                         attributes: [.font: NSFont.systemFont(ofSize: 12)])
-        NSApp.orderFrontStandardAboutPanel(options: [
-            .applicationName: preview ? "FigNest · 图匣预览" : "FigNest · 图匣",
-            .applicationVersion: info["CFBundleShortVersionString"] as? String ?? "",
-            .version: info["CFBundleVersion"] as? String ?? "",
-            .credits: credits
-        ])
+        NSApp.orderFrontStandardAboutPanel(options: language.aboutOptions(info: info, preview: preview))
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -201,13 +220,14 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
             arguments: ["query": query], in: nil, in: .page) { _ in }
     }
 
-    private nonisolated static func startOrReuseServer(backend: URL, data: URL) -> Result<URL, Error> {
+    private nonisolated static func startOrReuseServer(backend: URL, data: URL,
+                                                     language: FigNestLanguage) -> Result<URL, Error> {
         let process = Process()
         process.executableURL = backend
         process.arguments = ["--data", data.path, "launch", "--no-open"]
         let stdout = Pipe()
         // Drain before waiting. Parse the final line so warnings emitted by
-        // the runtime do not hide either the address or the error diagnostic.
+        // the runtime do not obscure the address or the final diagnostic.
         process.standardOutput = stdout
         process.standardError = stdout
         do {
@@ -219,23 +239,33 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
                let response = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: String],
                let address = response["url"],
                let url = URL(string: address),
-               url.scheme == "http", url.host == "127.0.0.1" {
+               url.scheme == "http", url.host == "127.0.0.1", url.port != nil,
+               url.user == nil, url.password == nil, url.path == "/" {
                 return .success(url)
             }
-            let message = lines.last.map { String($0.prefix(600)) } ??
-                ("无法连接本机服务。请查看 " + data.appendingPathComponent("server.log").path)
+            let diagnostic = lines.last?.lowercased() ?? ""
+            let message: String
+            if diagnostic.contains("unsupported database version") {
+                message = language.text("此版本无法打开该图库。请保留数据目录并使用兼容的图匣版本。",
+                                        "This library needs a different version of FigNest. Keep the data folder and use a compatible version.")
+            } else if diagnostic.contains("permission denied") || diagnostic.contains("operation not permitted") {
+                message = language.text("无法访问图库目录，请检查权限。", "Check access to the library folder.") + "\n" + data.path
+            } else {
+                message = language.text("无法连接本机图库服务，请检查日志。", "Cannot reach the local library service. Check the log.")
+                          + "\n" + data.appendingPathComponent("server.log").path
+            }
             return .failure(NSError(domain: "FigNest", code: Int(process.terminationStatus),
                                     userInfo: [NSLocalizedDescriptionKey: message]))
         } catch {
-            return .failure(error)
+            let message = language.text("无法启动图库服务。请检查应用文件是否完整。",
+                                        "Cannot start the library service. Check that the application is complete.")
+            return .failure(NSError(domain: "FigNest", code: (error as NSError).code,
+                                    userInfo: [NSLocalizedDescriptionKey: message, NSUnderlyingErrorKey: error]))
         }
     }
 
     private func showError(_ message: String, startup: Bool = false) {
-        let alert = NSAlert()
-        alert.messageText = startup ? "图匣暂时无法打开" : "操作未完成"
-        alert.informativeText = message
-        alert.alertStyle = .warning
+        let alert = language.errorAlert(message, startup: startup)
         alert.runModal()
         if startup { NSApp.terminate(nil) }
     }
@@ -243,9 +273,7 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
                  initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-        panel.canChooseDirectories = parameters.allowsDirectories
-        panel.canChooseFiles = true
+        language.configureOpenPanel(panel, directories: parameters.allowsDirectories, multiple: parameters.allowsMultipleSelection)
         panel.begin { response in
             completionHandler(response == .OK ? panel.urls : nil)
         }
@@ -288,7 +316,7 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                   suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = URL(fileURLWithPath: suggestedFilename).lastPathComponent
+        language.configureSavePanel(panel, suggestedFilename: suggestedFilename)
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
         if let window {
             panel.beginSheetModal(for: window) { response in completionHandler(response == .OK ? panel.url : nil) }
@@ -296,7 +324,7 @@ final class ViewerApplication: NSObject, NSApplicationDelegate, NSWindowDelegate
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
-        if (error as NSError).code != NSURLErrorCancelled { showError(error.localizedDescription) }
+        if let message = language.downloadFailure(error as NSError) { showError(message) }
     }
 }
 

@@ -2629,3 +2629,264 @@ details {
     flex-wrap: wrap;
   }
 }
+
+/* A native select keeps the language control keyboard- and touch-accessible.
+   The language code indicates the resolved language even in system mode. */
+.language-picker {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  gap: 4px;
+  padding: 4px 6px;
+  min-width: 52px;
+  height: 34px;
+  flex: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.language-picker .icon {
+  width: 16px;
+  height: 16px;
+}
+.language-picker span {
+  font-size: 12px;
+  font-weight: 570;
+  line-height: 1;
+}
+.language-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.language-picker:hover,
+.language-picker:focus-within {
+  color: var(--blue);
+  background: var(--soft);
+}
+.language-picker:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.language-option {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+}
+.language-option select {
+  max-width: 240px;
+  justify-self: end;
+}
+:lang(en) .brand span:empty {
+  display: none;
+}
+html[lang='en'] .appbar {
+  gap: 12px;
+}
+html[lang='en'] .navbutton {
+  gap: 7px;
+}
+html[lang='en'] .appbar .actions {
+  gap: 4px;
+}
+html[lang='en'] .selection-dock .tool {
+  padding-inline: 7px;
+}
+html[lang='en'] .selection-dock {
+  gap: 5px;
+}
+html[lang='en'] .group-chip {
+  font-size: 12px;
+}
+html[lang='en'] .viewer-bar select {
+  max-width: 128px;
+}
+html[lang='en'] .viewer-bar button {
+  padding-inline: 8px;
+}
+html[lang='en'] .form-row,
+html[lang='en'] .check-row,
+html[lang='en'] .muted {
+  line-height: 1.5;
+}
+html[lang='en'] .settings-tabs button {
+  white-space: normal;
+  line-height: 1.3;
+}
+html[lang='en'] .shortcut-list dt {
+  overflow-wrap: anywhere;
+}
+html[lang='en'] .context-item {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+html[lang='en'] .dialog-actions button {
+  white-space: normal;
+}
+html[lang='en'] .inspector dl {
+  grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+}
+html[lang='en'] .asset-meta {
+  font-size: 11.5px;
+}
+@media (max-width: 1420px) {
+  html[lang='en'] .selection-dock .batch-tag span,
+  html[lang='en'] .selection-dock .batch-folder span {
+    display: none;
+  }
+  html[lang='en'] .viewer-observe .tool:not([data-command='expand'], [data-command='save']) span {
+    display: none;
+  }
+}
+@media (max-width: 1160px) {
+  html[lang='en'] .brand {
+    width: 132px;
+  }
+  html[lang='en'] .selection-dock .tool span {
+    display: none;
+  }
+  html[lang='en'] .selection-dock .tool.primary span {
+    display: inline;
+  }
+  html[lang='en'] .viewer-observe .tool[data-command='expand'] span {
+    display: none;
+  }
+}
+@media (max-width: 1000px) {
+  html[lang='en'] .appbar {
+    gap: 7px;
+  }
+  html[lang='en'] .brand {
+    width: auto;
+  }
+  html[lang='en'] .settings-window .settings-tabs button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 700px) {
+  html[lang='en'] .selection-dock .tool.primary span {
+    display: none;
+  }
+  html[lang='en'] .selection-dock .tool {
+    padding-inline: 4px;
+  }
+  .language-picker {
+    padding-inline: 4px;
+    min-width: 43px;
+  }
+  .language-picker select {
+    font-size: 16px;
+  }
+  html[lang='en'] .viewer-bar {
+    gap: 4px;
+  }
+  html[lang='en'] .viewer-bar button {
+    padding-inline: 6px;
+  }
+  html[lang='en'] .viewer-bar h2 {
+    font-size: 14px;
+  }
+  html[lang='en'] .viewer-bar select {
+    max-width: 112px;
+  }
+  html[lang='en'] .dialog-actions {
+    gap: 6px;
+  }
+  html[lang='en'] .dialog-actions button {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+  html[lang='en'] .shortcut-list {
+    grid-template-columns: 38% 1fr;
+  }
+  html[lang='en'] .settings-tabs button {
+    word-break: normal;
+  }
+  html[lang='en'] .form-row select {
+    min-height: 34px;
+  }
+}
+@media (max-width: 405px) {
+  .appbar .language-picker {
+    min-width: 33px;
+  }
+  .appbar .language-picker .icon {
+    display: none;
+  }
+  html[lang='en'] .appbar {
+    gap: 3px;
+  }
+  .appbar #import-open {
+    padding-inline: 8px;
+  }
+  html[lang='en'] .storage-summary {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+@media (max-width: 360px) {
+  .appbar .navigation-tools button,
+  .appbar .actions button {
+    min-width: 30px;
+  }
+  .appbar #import-open .icon {
+    display: none;
+  }
+  html[lang='en'] .language-option {
+    display: flex;
+    gap: 4px;
+    align-items: stretch;
+  }
+  html[lang='en'] .language-option select {
+    max-width: none;
+  }
+  html[lang='en'] .settings-window .settings-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 374px) {
+  #viewer-observe {
+    gap: 4px;
+    padding: 4px;
+  }
+  #viewer-observe .viewer-tool-group {
+    gap: 1px;
+    padding-right: 3px;
+  }
+  #viewer-observe .viewer-tool-group .tool,
+  #viewer-observe .viewer-tool-group button[data-command='in'],
+  #viewer-observe .viewer-tool-group button[data-command='out'] {
+    min-width: 28px;
+    padding: 4px;
+  }
+  #viewer-observe [data-command='original'] {
+    padding: 4px;
+    min-width: 33px;
+  }
+  #viewer-observe .viewer-zoom {
+    min-width: 38px;
+    font-size: 11px;
+  }
+  #viewer-observe [data-command='expand'] span {
+    display: none;
+  }
+}
+/* Keep the keyboard shortcut button with the controls instead of alone on a new line. */
+@media (max-width: 1710px) {
+  html[lang='en'] .viewer-observe .tool:is([data-command='clear'], [data-command='undo'], [data-command='redo']) span {
+    display: none;
+  }
+}
+@media (min-width: 1161px) and (max-width: 1420px) {
+  html[lang='en'] .viewer-observe .tool:is([data-command='pan'], [data-command='zoom'], [data-command='ruler']) span {
+    display: inline;
+  }
+}

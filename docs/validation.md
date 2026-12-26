@@ -1,3 +1,24 @@
+<a id="release-46"></a>
+
+# FigNest 4.6.0 (16) · Language and release checks
+
+[English release notes](releases/v4.6.0.md#english) · [中文更新说明](releases/v4.6.0.md#中文) · [Test commands](../CONTRIBUTING.md#validate)
+
+The local checks used temporary stores and synthetic figures. The source, standalone HTML and Mac package have different entry points.
+
+| Area | Verification |
+| --- | --- |
+| Language preference | New databases follow the system. Reopening a 4.5-style database without a language key retains Chinese without rewriting it. Manual overrides survive reopening. Rapid changes, a failed write and another client updating the preference are covered. |
+| Workspace | Ran 225 state and size combinations in English, including 320 px width, landscape, four-image comparison and the settings panes. Checked interface labels, tooltips and visible overflow. Repeated the established Chinese workflow. |
+| Editor | Verified retained text drafts, unsaved marks, undo, linked views, save conflicts and byte-identical PNG/JSON outputs across a switch. The active image receives the change. |
+| Offline | Generated actual library and standalone galleries. Tested switching with filters, selection, help and linked views. Tested names equal to translated labels, long text, empty results, downloads and no external requests. Widths down to 320 px were checked in Chrome and WKWebView. |
+| Recovery | Verified target-specific Chinese and English phrases, rejection of stale fingerprints and a reset when the display language changes. No operations targeted personal content. |
+| Native | Compiled and exercised the Mac menus, keyboard equivalents, About and save/leave prompts. Only the bound main frame may update the native interface language. Finder names and system-owned controls remain under macOS control. |
+
+The automated local run covered 93 Python tests, eight Node suites and four optional browser suites. CI runs Python and Node tests and checks the syntax of the optional browser scripts. These checks do not constitute full assistive-technology certification. Performance figures below describe 4.5 development workloads, not a separate speedup from localization.
+
+---
+
 <a id="preview-45"></a>
 
 # Source preview checks · 4.5.0 (15)

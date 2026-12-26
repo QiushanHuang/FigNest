@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-language="__LANGUAGE__">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -39,6 +39,14 @@
         /><kbd>⌘ K</kbd>
       </div>
       <div class="actions">
+        <label class="language-picker" title="界面语言" data-icon="globe">
+          <span id="language-code" aria-hidden="true"></span>
+          <select id="language" aria-label="界面语言">
+            <option value="system">跟随系统</option>
+            <option value="zh-CN" lang="zh-CN" translate="no">简体中文</option>
+            <option value="en" lang="en" translate="no">English</option>
+          </select>
+        </label>
         <button id="reload" data-icon="refresh" aria-label="刷新图库" title="刷新图库"></button>
         <button id="settings-toolbar" data-icon="settings" aria-label="设置" title="设置 · ⌘,"></button>
         <button id="export-open" data-icon="export" aria-label="导出" title="导出离线 HTML"><span>导出</span></button>
@@ -191,8 +199,16 @@
         ><button id="viewer-prev" aria-label="上一项">←</button><button id="viewer-next" aria-label="下一项">→</button
         ><label id="viewer-link-label" class="viewer-link" hidden
           ><input id="viewer-link" type="checkbox" aria-label="联动视图" />联动视图</label
-        ><button id="viewer-save-all" class="primary" hidden>保存全部</button><button id="viewer-size">原始尺寸</button
-        ><button id="viewer-fullscreen">铺满窗口</button><button data-close="viewer">关闭</button>
+        ><button id="viewer-save-all" class="primary" hidden>保存全部</button><button id="viewer-size">原始尺寸</button>
+        <label class="language-picker" title="界面语言" data-icon="globe">
+          <span id="viewer-language-code" aria-hidden="true"></span>
+          <select id="viewer-language" aria-label="界面语言">
+            <option value="system">跟随系统</option>
+            <option value="zh-CN" lang="zh-CN" translate="no">简体中文</option>
+            <option value="en" lang="en" translate="no">English</option>
+          </select>
+        </label>
+        <button id="viewer-fullscreen">铺满窗口</button><button data-close="viewer">关闭</button>
       </div>
       <div id="viewer-observe" class="viewer-observe" role="toolbar" aria-label="图片观察"></div>
       <div id="viewer-annotation"></div>
@@ -240,6 +256,14 @@
         ><button role="tab" id="tab-about" aria-controls="pane-about" aria-selected="false">关于</button>
       </div>
       <section id="pane-display" role="tabpanel" aria-labelledby="tab-display">
+        <label class="form-row language-option"
+          >界面语言
+          <select id="setting-language">
+            <option value="system">跟随系统</option>
+            <option value="zh-CN" lang="zh-CN" translate="no">简体中文</option>
+            <option value="en" lang="en" translate="no">English</option>
+          </select>
+        </label>
         <div class="form-columns">
           <label class="form-row"
             >外观<select id="setting-theme">
@@ -335,6 +359,11 @@
     <script>
       const viewerToken='__CSRF_TOKEN__';
     </script>
+    <script id="error-messages" type="application/json">
+      <!-- ERROR_MESSAGES -->
+    </script>
+    <script src="/i18n.js"></script>
+    <script src="/workspace-text.js"></script>
     <script src="/workspace-core.js"></script>
     <script src="/image-tools-core.js"></script>
     <script src="/image-tools.js"></script>

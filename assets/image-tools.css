@@ -135,7 +135,8 @@ body.dark .image-editor {
   .image-tool-palette button { flex:1;max-width:40px;min-width:25px }
   .image-tool-style { flex-basis:102px }
   .image-tool-style:has(input[type=text]:not([hidden])) { flex-basis:100% }
-  .image-tool-actions { flex-wrap:nowrap }
+  .image-tool-actions { flex:0 1 auto }
+  .image-tool-actions button { flex:none }
 }
 @container image-editor (max-width: 395px) {
   .image-status { gap:4px;padding-inline:5px }
@@ -149,6 +150,14 @@ body.dark .image-editor {
 @container image-editor (max-width: 360px) {
   .image-tool-actions { width:100%;justify-content:space-between }
   .image-coordinates { max-width:66% }
+}
+/* An English action label can be wider than its Chinese counterpart. Keep
+   each action intact when only one narrow comparison pane is available. */
+@container image-editor (max-width:260px) {
+  .image-tool-palette { display:grid;grid-template-columns:repeat(5,minmax(0,1fr)) }
+  .image-tool-palette button { width:100%;max-width:none;min-width:0 }
+  .image-tool-style input[type=text] { min-width:0 }
+  .image-default-toggle { flex-basis:100% }
 }
 @media(max-width:700px) {
   .image-viewport { height:340px }

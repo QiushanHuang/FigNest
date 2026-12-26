@@ -14,6 +14,8 @@ const surface = `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
   button,input,select{font:inherit;border:1px solid #dedee0;background:#fff}
 </style>
 <body><main class="workspace-viewer shared-tools"></main>
+<script src="/i18n.js"></script>
+<script>FigNestI18n.setLanguage('zh-CN');</script>
 <script src="/image-tools-core.js"></script><script src="/image-tools.js"></script></body></html>`;
 
 async function exercise(page){
@@ -24,7 +26,7 @@ async function exercise(page){
     if(url.origin!=='http://127.0.0.1:45886')return route.abort();
     const name=url.pathname.slice(1);
     if(!name)return route.fulfill({contentType:'text/html',body:surface});
-    if(['image-tools.css','image-tools-core.js','image-tools.js'].includes(name)){
+    if(['i18n.js','image-tools.css','image-tools-core.js','image-tools.js'].includes(name)){
       return route.fulfill({path:path.join(assets,name)});
     }
     return route.abort();
@@ -61,7 +63,12 @@ async function exercise(page){
         save:async record=>{
           writes.push(record);
           if(window.block)await new Promise(resolve=>window.unblock=resolve);
-          if(window.conflict)throw Error('版本冲突，请保留当前编辑。');
+          if(window.conflict){
+            const message=()=>FigNestI18n.pair('版本冲突，请保留当前编辑。','Save conflict. Keep your changes.');
+            const error=Error(message());
+            error.localizedMessage=message;
+            throw error;
+          }
           return {revision:record.revision+1};
         },
         ...opts
@@ -80,6 +87,16 @@ async function exercise(page){
   const settle=()=>page.evaluate(()=>settle());
   const press=async k=>{await key(k);await settle();};
   const state=()=>page.evaluate(()=>first.getState());
+  const lang=async id=>{await page.evaluate(language=>FigNestI18n.setLanguage(language),id);await settle();};
+  const assertEnglish=async()=>{
+    const leaked=await page.evaluate(()=>{
+      const nodes=[...document.querySelectorAll('.image-editor *,.image-toolbox *')];
+      // Original annotation text is user data and can contain either language.
+      return nodes.flatMap(n=>[n.title,n.placeholder,n.getAttribute('aria-label'),
+        n.childElementCount||n.closest('[data-shape]')?'':n.textContent]).filter(s=>typeof s==='string'&&/\p{Script=Han}/u.test(s));
+    });
+    assert.deepEqual(leaked,[],'English editor must localize visible and accessible copy');
+  };
   const command=async name=>{await page.evaluate(n=>first.command(n),name);await settle();};
   const position=async(x,y)=>{
     const rect=await stage.boundingBox();
@@ -95,6 +112,12 @@ async function exercise(page){
   };
 
   assert.equal((await state()).dirty,false);
+  await lang('en');
+  await assertEnglish();
+  assert.match(await viewport.getAttribute('aria-label'),/Pan/);
+  assert.equal(await page.locator('.image-save-state').textContent(),'No annotations');
+  await lang('zh-CN');
+  assert.equal(await page.locator('.image-save-state').textContent(),'暂无标注');
   const tick=await page.evaluate(()=>{
     const view=first.viewSnapshot(),scale=first.getState().scale;
     // Bring the 1000 px tick close enough to the right edge to clip its last zero.
@@ -151,19 +174,42 @@ async function exercise(page){
   await press('Control+Shift+z');
   await command('clear');
   assert.equal(await marks.count(),0);
+  await lang('en');
+  assert.match(await page.locator('.image-mode-hint').textContent(),/1 annotation\b/);
   await command('undo');
   assert.equal(await marks.count(),1);
+  await lang('zh-CN');
 
   await press('t');
   const text=page.getByRole('textbox',{name:'标注文字'});
   assert.equal(await text.evaluate(n=>n===document.activeElement),true);
   await text.fill('检查 未放置文字');
+  await page.evaluate(()=>{
+    window.markNode=first.element.querySelector('[data-shape]');
+    window.inputNode=document.activeElement;
+    window.draftBefore=first.viewSnapshot();
+  });
   await press('Control+s');
   assert.equal((await state()).pendingText,true);
   assert.equal(await page.evaluate(()=>writes.length),1);
+  await page.evaluate(()=>inputNode.setSelectionRange(1,3));
+  await lang('en');
+  await assertEnglish();
+  const enText=page.getByRole('textbox',{name:'Annotation text'});
+  assert.equal(await enText.inputValue(),'检查 未放置文字');
+  assert.deepEqual(await enText.evaluate(n=>[n.selectionStart,n.selectionEnd]),[1,3]);
+  assert.match(await page.locator('.image-inline-error').textContent(),/Escape/);
+  assert.equal((await state()).tool,'text');
+  assert.equal((await state()).pendingText,true);
+  assert.equal(await page.evaluate(()=>markNode.isConnected&&inputNode===document.activeElement),true);
+  assert.deepEqual(await page.evaluate(()=>first.viewSnapshot()),await page.evaluate(()=>draftBefore));
+  assert.equal(await page.locator('button[data-tool="rect"]').getAttribute('aria-keyshortcuts'),'M');
+  assert.equal(await page.locator('.image-tool-palette button svg').count(),9);
+  await lang('zh-CN');
+  assert.equal(await text.inputValue(),'检查 未放置文字');
   await press('Escape');
   assert.equal((await state()).pendingText,false);
-  await text.fill('β = 0.5');
+  await text.fill('中文 β = 0.5');
   await page.mouse.click(...await position(.5,.5));
   await settle();
   assert.equal((await state()).pendingText,false);
@@ -172,6 +218,10 @@ async function exercise(page){
 
   await page.evaluate(()=>{window.block=true;window.pending=first.save();});
   await page.waitForFunction(()=>window.unblock);
+  await lang('en');
+  assert.equal(await page.locator('.image-save-state').textContent(),'Saving…');
+  assert.equal(await marks.last().textContent(),'中文 β = 0.5');
+  await assertEnglish();
   await press('a');
   await drag([.4,.4],[.6,.6]);
   assert.equal((await state()).saving,true);
@@ -179,6 +229,8 @@ async function exercise(page){
   assert.equal((await state()).dirty,true,'a save response cannot consume subsequent edits');
   assert.equal(await page.evaluate(()=>writes.at(-1).document.shapes.length),2);
   assert.equal(await marks.count(),3);
+  assert.match(await page.evaluate(()=>notifications.at(-1)),/unsaved/);
+  await lang('zh-CN');
   await page.evaluate(()=>{window.conflict=true;});
   await assert.rejects(command('save'),/版本冲突/);
   assert.equal((await state()).dirty,true);
@@ -187,6 +239,10 @@ async function exercise(page){
   await drag([.4,.4],[.42,.42]);
   assert.equal(await marks.count(),3);
   assert.match(await page.locator('.image-inline-error').textContent(),/版本冲突/);
+  await lang('en');
+  await assertEnglish();
+  assert.match(await page.locator('.image-inline-error').textContent(),/Save conflict/);
+  await lang('zh-CN');
   await page.evaluate(()=>{window.conflict=false;});
   await command('save');
   assert.equal((await state()).dirty,false);
@@ -197,6 +253,9 @@ async function exercise(page){
   const start=await position(.25,.25),end=await position(.75,.75);
   await page.mouse.move(...start);
   await page.mouse.down();
+  await lang('en');
+  assert.equal(await page.evaluate(()=>first.dirty()),true,'language changes must not cancel an active stroke');
+  await lang('zh-CN');
   await page.evaluate(([x,y])=>{
     const v=document.querySelector('.image-viewport');
     const event=new PointerEvent('pointermove',{pointerId:1,isPrimary:true,buttons:1,clientX:x+40,clientY:y});
@@ -242,19 +301,46 @@ async function exercise(page){
   await command('fit');
   const png=page.waitForEvent('download');
   await page.getByRole('button',{name:'导出标注 PNG'}).click();
+  assert.equal((await png).suggestedFilename(),'Demo-标注.png');
   const pngData=fs.readFileSync(await (await png).path());
   assert.equal(pngData.readUInt32BE(16),1000);
   assert.equal(pngData.readUInt32BE(20),600);
   const json=page.waitForEvent('download');
   await page.getByRole('button',{name:'导出标注 JSON'}).click();
   assert.deepEqual(JSON.parse(fs.readFileSync(await (await json).path(),'utf8')),doc);
+  await lang('en');
+  await assertEnglish();
+  for(const [format,name] of [['PNG','Export annotated PNG'],['JSON','Export annotations as JSON']]){
+    const download=page.waitForEvent('download');
+    await page.getByRole('button',{name,exact:true}).click();
+    const file=await download;
+    assert.equal(file.suggestedFilename(),'Demo-annotations.'+format.toLowerCase());
+    const bytes=fs.readFileSync(await file.path());
+    if(format==='JSON')assert.deepEqual(JSON.parse(bytes),doc);
+    else assert.deepEqual(bytes,pngData,'changing language leaves exported pixels intact');
+  }
+  await page.evaluate(()=>{
+    const decode=HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode=function(){
+      HTMLImageElement.prototype.decode=decode;
+      return Promise.reject(new DOMException('The source image cannot be decoded.','EncodingError'));
+    };
+  });
+  await page.getByRole('button',{name:'Export annotated PNG'}).click();
+  await page.locator('.image-inline-error').waitFor({state:'visible'});
+  assert.match(await page.locator('.image-inline-error').textContent(),/PNG/);
+  await lang('zh-CN');
+  assert.match(await page.locator('.image-inline-error').textContent(),/PNG 导出失败/);
+  assert.equal(await marks.count(),9);
+  assert.equal((await state()).dirty,false);
 
   await command('pan');
   await command('expand');
   await command('fit');
   await page.evaluate(()=>{
     window.linked=true;
-    window.second=makeEditor({readonly:true,markup:writes.at(-1).document});
+    window.second=makeEditor({readonly:true,markup:writes.at(-1).document,
+      controlsLabel:()=>FigNestI18n.pair('观察工具 · 自选标题','View tools · 自选标题')});
     second.setViewSnapshot(first.viewSnapshot());
   });
   await page.waitForFunction(()=>second.getState().ready);
@@ -273,6 +359,20 @@ async function exercise(page){
   for(const field of ['u','v','zoom'])assert.ok(Math.abs(linked[0][field]-linked[1][field])<1e-6,field);
   await press('r');
   assert.equal(await page.evaluate(()=>second.getState().tool),'pan');
+  await page.evaluate(()=>{
+    const controls=second.element.querySelector('.image-view-controls');
+    document.body.append(controls);
+    window.sharedControls=controls;
+  });
+  await lang('en');
+  await assertEnglish();
+  assert.equal(await page.evaluate(()=>sharedControls.getAttribute('aria-label')),'View tools · 自选标题');
+  assert.equal(await page.evaluate(()=>sharedControls.querySelector('[data-tool="zoom"]').textContent),'Box zoom');
+  assert.equal(await page.locator('.image-save-state').last().textContent(),'Read-only');
+  assert.equal(await page.evaluate(()=>second.getState().tool),'pan');
+  assert.deepEqual(await page.evaluate(()=>editors.map(e=>e.viewSnapshot())),linked);
+  await lang('zh-CN');
+  assert.equal(await page.evaluate(()=>sharedControls.getAttribute('aria-label')),'观察工具 · 自选标题');
   const idle=await page.evaluate(async()=>{
     const node=document.querySelector('[data-shape]');
     const original=JSON.stringify;
@@ -307,26 +407,37 @@ async function exercise(page){
   assert.equal(await page.evaluate(()=>writes.at(-1).document.shapes.at(-1).fontSize),1,
     'high zoom must not produce a sub-minimum font size rejected by the store');
   await command('fit');
-  for(const width of [280,320,360,390,491,600,940]){
-    const limits=await page.evaluate(async w=>{
-      const host=first.element;
-      host.parentElement.style.width=w+'px';
-      await settle();
-      const status=host.querySelector('.image-status');
-      const toolbar=host.querySelector('.image-toolbox');
-      return [status.scrollWidth-status.clientWidth,toolbar.scrollWidth-toolbar.clientWidth];
-    },width);
-    assert.deepEqual(limits,[0,0],'toolbar and save badge fit '+width+'px');
+  for(const locale of ['en','zh-CN']){
+    await lang(locale);
+    for(const width of [208,245,280,320,360,390,491,600,710,940]){
+      const overflow=await page.evaluate(async w=>{
+        const host=first.element;
+        host.parentElement.style.width=w+'px';
+        await settle();
+        const selectors=['.image-status','.image-toolbox','.image-tool-palette','.image-tool-style',
+          '.image-tool-actions','.image-tool-actions button','.image-save-state'];
+        return [...host.querySelectorAll(selectors.join(','))]
+          .filter(n=>n.scrollWidth>n.clientWidth+1).map(n=>n.className||n.textContent);
+      },width);
+      assert.deepEqual(overflow,[],locale+' toolbar and save badge fit '+width+'px');
+    }
   }
   await page.evaluate(()=>{
+    window.detached=first.toolbox.querySelector('[data-tool=arrow]');
     first.dispose();
+    FigNestI18n.setLanguage('en');
     window.stale=makeEditor({load:async()=>({blob:'different',revision:2})});
   });
   await page.waitForFunction(()=>stale.element.querySelector('.image-save-state').dataset.state==='error');
   assert.equal(await page.evaluate(()=>stale.getState().ready),false);
   assert.equal(await page.evaluate(()=>first.element.childElementCount),0);
+  assert.equal(await page.evaluate(()=>detached.getAttribute('aria-label')),'箭头','disposed editors must stop responding to language changes');
+  await assertEnglish();
+  assert.match(await page.locator('.image-inline-error').textContent(),/changed/);
+  await lang('zh-CN');
+  assert.match(await page.locator('.image-inline-error').textContent(),/图片内容已更新/);
   assert.deepEqual(errors,[]);
-  console.log('Image editor browser interactions, save races, retained nodes, linked views, readonly and exports PASS');
+  console.log('Image editor browser interactions, save races, retained nodes, linked views, readonly, bilingual copy and exports PASS');
 }
 (async()=>{
   const browser=await chromium.launch({headless:true,channel:'chrome',args:['--disable-background-networking']});
